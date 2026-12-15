@@ -1,0 +1,59 @@
+{
+  "name": "@guaidao2/rsiagent",
+  "version": "0.1.0",
+  "private": false,
+  "description": "RSIAgent：自托管通用 agent，只追加账本、内核验证、工具/模式/全局层与 fork",
+  "license": "MIT",
+  "author": "guaidao2",
+  "homepage": "https://github.com/guaidao2/RSIAgent#readme",
+  "bugs": {
+    "url": "https://github.com/guaidao2/RSIAgent/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/guaidao2/RSIAgent.git"
+  },
+  "keywords": [
+    "agent",
+    "ai-agent",
+    "llm",
+    "cli",
+    "autonomous-agent",
+    "rsi"
+  ],
+  "type": "module",
+  "bin": {
+    "rsi": "src/cli/rsi.mjs"
+  },
+  "files": [
+    "src/",
+    "prompts/",
+    "plugins/",
+    "scripts/",
+    "manifest.json",
+    "README.md",
+    "LICENSE",
+    "doc/"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "build:manifest": "node scripts/build-manifest.mjs",
+    "build:plugin-manifests": "node scripts/build-plugin-manifests.mjs",
+    "smoke:release": "node scripts/release-smoke.mjs"
+  },
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0",
+    "openai": "7.74.0"
+  },
+  "optionalDependencies": {
+    "sharp": "0.35.6",
+    "file-type": "22.3.0",
+    "yaml": "2.9.1"
+  }
+}

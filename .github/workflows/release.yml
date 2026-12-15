@@ -1,0 +1,82 @@
+name: Release
+
+# 打 tag vX.Y.Z 触发：双平台双 Node 版本测试 + npm pack/安装冒烟，全部通过后发布。
+# 认证两种方式（二选一）：
+#   1) 推荐：npm Trusted Publishing（OIDC）。在 npmjs.com 该包设置里添加 GitHub Actions
+#      trusted publisher：owner=guaidao2、repo=RSIAgent、workflow=release.yml；无需 secret。
+#   2) 回退：在仓库 secrets 里配置 NPM_TOKEN（granular token，仅该包 publish 权限）。
+# 不要把 token 写进日志或仓库；本 workflow 不打印 NODE_AUTH_TOKEN。
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['22.20.0', '22.24.0']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Manifests are reproducible from LF sources
+        run: |
+          node scripts/build-manifest.mjs
+          node scripts/build-plugin-manifests.mjs
+          git diff --exit-code -- manifest.json plugins/ui/tui/versions/1.0.0/manifest.json
+
+      - name: Test
+        run: node --test
+
+      - name: Pack, install and kernel integrity smoke
+        if: matrix.node == '22.24.0'
+        run: node scripts/release-smoke.mjs
+
+  publish:
+    needs: test
+    # 第一阶段先发 GitHub、暂不发 npm（npm 账号未就绪）。npm 上架准备完成后：
+    # 在仓库 Settings → Variables 设置 NPM_PUBLISH_ENABLED=true，并配置 NPM_TOKEN
+    # 或 npm Trusted Publishing，然后发布下一个 tag 即可自动 npm publish。
+    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+          registry-url: 'https://registry.npmjs.org'
+
+      # Trusted Publishing 需要 npm >= 11.5.1；显式固定到已验证版本，避免 runner 自带旧 npm。
+      - name: Install npm with Trusted Publishing support
+        run: npm install -g npm@11.6.1
+
+      - name: Verify tag matches package.json version
+        run: |
+          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const want='v'+p.version;if(process.env.GITHUB_REF_NAME!==want){console.error('tag '+process.env.GITHUB_REF_NAME+' != '+want);process.exit(1);}console.log('tag matches '+want);"
+
+      - name: Publish to npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+          fi
+          npm publish --provenance --access public

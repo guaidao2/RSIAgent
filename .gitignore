@@ -1,0 +1,7 @@
+node_modules/
+.rsi/
+.refs/
+.tmp/
+
+# 内部文档只保存在本地，不随仓库/发布包分发
+docs/

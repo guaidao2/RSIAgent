@@ -1,0 +1,195 @@
+{
+  "schema": "rsi.kernel.manifest/1",
+  "version": "0.1.0",
+  "files": [
+    {
+      "path": "prompts/base.md",
+      "sha256": "sha256:3c8373da7fd231d33ec304e82f3567fcc6aded9c6474ab4c1730814cc6d568c8"
+    },
+    {
+      "path": "src/cli/config-cli.mjs",
+      "sha256": "sha256:7242cd848b05413ebe29c19f06e0e48c2a8d01e4963fd8f2563445033f3a8850"
+    },
+    {
+      "path": "src/cli/fork.mjs",
+      "sha256": "sha256:9f9f79916f3d5c4dd25412fa458b2eca02dda96ad3c0caa2b0c9793f9ec32d07"
+    },
+    {
+      "path": "src/cli/help.mjs",
+      "sha256": "sha256:68ec5a0a03efa4ced9d7f5b9c2137fd587a91670258ad322ab659eafdd1b2d96"
+    },
+    {
+      "path": "src/cli/plugin-cli.mjs",
+      "sha256": "sha256:c54a6ae2b707766f8aa65d6fb8fb5c7ac465cac94168b794284ba0d3785d4ca2"
+    },
+    {
+      "path": "src/cli/rsi.mjs",
+      "sha256": "sha256:8554aa858f9ed531304c531070a7a1a1f9edc99c8df832f645d96c025de7f876"
+    },
+    {
+      "path": "src/cli/setup.mjs",
+      "sha256": "sha256:a6f65617ab96d31008e8bf41a8a9e41eb5e091d3b7f107645733328048122f10"
+    },
+    {
+      "path": "src/cli/tool-run.mjs",
+      "sha256": "sha256:cdf1061c3ccf3b4cb73bb95420582351ac9fc43a6d457bcc918bef411dee4b40"
+    },
+    {
+      "path": "src/cli/tui-host.mjs",
+      "sha256": "sha256:8d441a7f893c4cc977a2d4adbc5fd46f94c5c422a8285edf684757cf3a986a87"
+    },
+    {
+      "path": "src/cli/tui.mjs",
+      "sha256": "sha256:6676f10258a37aa9feb091c5b4cedda159d0fc5fe9084ea962d3f4de391aefce"
+    },
+    {
+      "path": "src/kernel/bash.mjs",
+      "sha256": "sha256:83186618ed5237bdf573d09da1e519fab382bc13327238b97d753073f635a842"
+    },
+    {
+      "path": "src/kernel/civilization.mjs",
+      "sha256": "sha256:639b84c1a3f26d340a20da4dd6e5f08f994ad47c95019475b22f5f5c7442d2bc"
+    },
+    {
+      "path": "src/kernel/claims.mjs",
+      "sha256": "sha256:d74ae4ba4bf3ef832e5ba61b483f3e37cb97a376c2e2a3b57928d9099bfa358d"
+    },
+    {
+      "path": "src/kernel/config.mjs",
+      "sha256": "sha256:546258cc25a4eab088566612a636e6687be3a648a527fe4d3e1346e545c54c8a"
+    },
+    {
+      "path": "src/kernel/context.mjs",
+      "sha256": "sha256:267c32b420ba46c05424f98cf679fa355b87010a401e45d4f4751a3fa55a492e"
+    },
+    {
+      "path": "src/kernel/control-transaction.mjs",
+      "sha256": "sha256:448a18520ab69c9e7056ee5a8a1eb94beddf39c06c5a6fed522dc319d7199244"
+    },
+    {
+      "path": "src/kernel/doc.mjs",
+      "sha256": "sha256:87c9062fbf1938ae2dbed1f35fb8b14ac60e8950bd57b92cab6e7fb3e82b64c6"
+    },
+    {
+      "path": "src/kernel/errors.mjs",
+      "sha256": "sha256:3273b295a1aa1ffb74b280cb9fa3bf5f573f8399dd13fc3e17d01d26268b3c7d"
+    },
+    {
+      "path": "src/kernel/eval.mjs",
+      "sha256": "sha256:a7028d9da2296363c2c72f0b67f0953b120a5a89c3d5f2ed883ee9aaff251d72"
+    },
+    {
+      "path": "src/kernel/fork-merge.mjs",
+      "sha256": "sha256:6c683a4b384291967115a2e44a6c3ed00c5501b1d01691d59347eb905ecaaf82"
+    },
+    {
+      "path": "src/kernel/fork.mjs",
+      "sha256": "sha256:3536aa157e0886dc06a8381258495da9aec9f2ef9f695ceb2da9e1845d42b992"
+    },
+    {
+      "path": "src/kernel/global-control.mjs",
+      "sha256": "sha256:1d9ef19267ebd761f77d42234fbb1ea432ec1baa19d80789b2f0b3335165a02d"
+    },
+    {
+      "path": "src/kernel/global-lock.mjs",
+      "sha256": "sha256:22368f693433ca732c5bdcdc8fdc5dfd3fc6a017880112a8321349b2a75efb10"
+    },
+    {
+      "path": "src/kernel/global.mjs",
+      "sha256": "sha256:836a6a3809987a7c1e4aa245622f0314be7049c3f0d5b52cb721399a1fafdec4"
+    },
+    {
+      "path": "src/kernel/human-control.mjs",
+      "sha256": "sha256:182a88a26f9e258c53e8e9c194739e99ab49aabee6e6e86a86934946260fc1f9"
+    },
+    {
+      "path": "src/kernel/image.mjs",
+      "sha256": "sha256:defd646d904fa76680eb4c1cd3347e27a191a0384365c479b5aa788085d60de4"
+    },
+    {
+      "path": "src/kernel/integrity.mjs",
+      "sha256": "sha256:df90c948dac01929a6c0a6c15392c15ee3d5368592e886a490e8de5bb9bfed27"
+    },
+    {
+      "path": "src/kernel/layers.mjs",
+      "sha256": "sha256:f1644a139a3e20c105d9399fedf58152ff46fe92c778572e1c04b171c2156311"
+    },
+    {
+      "path": "src/kernel/ledger.mjs",
+      "sha256": "sha256:3120a4ab6ae2db9885f61b99df0139223bad4985e001abeba697ce53682a935f"
+    },
+    {
+      "path": "src/kernel/loop.mjs",
+      "sha256": "sha256:377a9a8f0b06f70b5dec1df19403c729a513a8a5d5ae17a032e6208d6163e7f2"
+    },
+    {
+      "path": "src/kernel/m1a-config.mjs",
+      "sha256": "sha256:20c4f18c7d6d4b8bf28e45764ce0cd9a0762b3c373bd39e4f0f8376c1129168d"
+    },
+    {
+      "path": "src/kernel/memory.mjs",
+      "sha256": "sha256:7c23dc6e6a2365b2491529e33fd42ed3928585ff10045f33a30d0003035ea917"
+    },
+    {
+      "path": "src/kernel/mode-control.mjs",
+      "sha256": "sha256:e25e479fa58b9eae3098fdbd18ebed41c57ecf44dfc8d337bdb063d6122e3511"
+    },
+    {
+      "path": "src/kernel/model.mjs",
+      "sha256": "sha256:d32ea017b31b6708324e384a0b0bd5e65f0da40da69c41bf0751bf04fe81403c"
+    },
+    {
+      "path": "src/kernel/modes.mjs",
+      "sha256": "sha256:54e4b2ece4d6121f63bcc7640eb68243af63d1cb0cd48c7d2227c87d954546f6"
+    },
+    {
+      "path": "src/kernel/path-safety.mjs",
+      "sha256": "sha256:a8b2654ab167b81a52a6be2abafbcaef25db03fa76a8a2100b3fe9e2cc666295"
+    },
+    {
+      "path": "src/kernel/plugins.mjs",
+      "sha256": "sha256:d3b46ddfa94ac52e8f9263dff51f27dcbe80713367657e82213037215f355ce9"
+    },
+    {
+      "path": "src/kernel/process-identity.mjs",
+      "sha256": "sha256:9e739b914898a8e2efba28ae97081bd03b105817a319018de36c159739868c99"
+    },
+    {
+      "path": "src/kernel/promotion.mjs",
+      "sha256": "sha256:246215ba12c082906bd92d96fd643507bbd45fe06eb40438e5b39c01a723844b"
+    },
+    {
+      "path": "src/kernel/recall.mjs",
+      "sha256": "sha256:abe623d308ef3fe885be7c76c5de14ec9d145c5d32637151c75297768c26e46d"
+    },
+    {
+      "path": "src/kernel/requests.mjs",
+      "sha256": "sha256:66c4892ad76bfaca54e77db44c8c286984985456bf074a5e18ca77506020ed3b"
+    },
+    {
+      "path": "src/kernel/restore.mjs",
+      "sha256": "sha256:299d9260357276060b916b83435e39d2b7fc5236ca8c30585ea4653c80d7c8a0"
+    },
+    {
+      "path": "src/kernel/retry.mjs",
+      "sha256": "sha256:7702dc50b59197a43125389ee160b1466f01d2fa6d9fd343b84521f89a55c674"
+    },
+    {
+      "path": "src/kernel/signature.mjs",
+      "sha256": "sha256:336826cce358a917be6a760220d5903bd06a090a0a7ef99496b4d28f32a93292"
+    },
+    {
+      "path": "src/kernel/tool-resolve.mjs",
+      "sha256": "sha256:4b831dfec2da8c41dca4f581712c1663970ecf90612036af5814cec1df62a273"
+    },
+    {
+      "path": "src/kernel/tools.mjs",
+      "sha256": "sha256:4ec05f1b40af7ccc7f5f115a554f783a860df0ee3cdb5c734d16a0b619339fed"
+    },
+    {
+      "path": "src/kernel/verify.mjs",
+      "sha256": "sha256:b9a41ae837663da2f19493d7eafb6eb98074c904e852b4846470b7fd80c91b66"
+    }
+  ],
+  "manifestSha": "sha256:24708119cec7fae9c3822ff6a4436c922b10ef30346238958c370b406a422116"
+}

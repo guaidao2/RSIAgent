@@ -1,0 +1,40 @@
+RSIAgent v0.1.0 · ws · openai-compatible/gpt-4o · 已停止
+[总面板]  动作   事件   会话   文明   工具   boot   Fork   插件   设置  [✕ 关闭]
+╭─ 总面板 · 全览（点击标签/分区 · Esc/Tab 返回 · 点击空白关闭 · f 过滤） ──────────────────────────────────────────────╮
+│ 〔会话 / 运行〕                                                                                                      │
+│ 当前会话: ses-0000abcd-00000001                                                                                      │
+│ 目标: 恢复目标：检查现有账本并补齐图片读取                                                                           │
+│ 当前 run: run-0000abcd-00000001 idle · 状态: 已停止                                                                  │
+│ 〔最近动作〕                                                                                                         │
+│ ✓ t1 bash: echo hello && pwd [completed/0 met 42ms]                                                                  │
+│ 〔时间线〕                                                                                                           │
+│ 14 expectation.evaluated                                                                                             │
+│ 15 run.ended                                                                                                         │
+│ 〔工具〕                                                                                                             │
+│ bash · builtin                                                                                                       │
+│ read_image · 内置（所有模型暴露）                                                                                    │
+│ 〔证据索引〕                                                                                                         │
+│ ev-0000abcd-00000001 stdout bbbbbbbbbb 6B .rsi/blobs/bb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb… │
+│ ev-0000abcd-00000002 stderr cccccccccc 0B .rsi/blobs/cc/ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc… │
+│ 〔经验 / 模式 / 约束 / 开放 intent〕                                                                                 │
+│ 模式: （无）                                                                                                         │
+│ 经验: （无）                                                                                                         │
+│ 约束: 只读检查                                                                                                       │
+│ 开放 intent: int-0000abcd-00000001 补齐图片读取验收                                                                  │
+│ 〔待处理请求 / human 队列 / unknown〕                                                                                │
+│ （无）                                                                                                               │
+│ 〔Fork 树〕                                                                                                          │
+│ （无 fork）                                                                                                          │
+│ 〔UI 插件 / 设置入口〕                                                                                               │
+│ active: tui@1.0.0 builtin/stable                                                                                     │
+│ builtin: tui@1.0.0                                                                                                   │
+│ 注册表 revision=0 sha=-                                                                                              │
+│ 设置入口: 按 s 或 /settings 打开（点击此行）                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+╭─ 输入 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ › （只读快照）                                                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+面板：←/→ 切 tab · ↑/↓/PgUp/PgDn/滚轮滚动 · Tab/Esc 返回输入 · / 斜杠命令 · f 过滤 · ? 帮助（Shift+拖拽选择复制）
+模式 默认 · ctx 1000000/64000 · 预算 limited 1/40 动作 1/100 tokens 150 · UI tui@1.0.0 builtin/stable · 配置告警 2

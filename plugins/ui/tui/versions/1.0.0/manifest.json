@@ -1,0 +1,95 @@
+{
+  "schema": "rsi.plugin/1",
+  "name": "tui",
+  "version": "1.0.0",
+  "kind": "ui",
+  "entry": "main.mjs",
+  "runtime": "node",
+  "requires": {
+    "node": ">=22.20.0",
+    "commands": []
+  },
+  "ui": {
+    "title": "RSIAgent TUI",
+    "terminal": true,
+    "minWidth": 80,
+    "minHeight": 24,
+    "refreshMs": 500,
+    "color": "auto",
+    "readOnly": true,
+    "snapshot": true
+  },
+  "description": "RSIAgent 默认内置 TUI：只读账本视图 + human 命令队列",
+  "integrity": {
+    "manifestSha256": "sha256:ba43df66c34d4494a1cd27a8d1254a021ee434cd296176a2197657a30e969289",
+    "filesSha256": "sha256:591adcb423794efbe355d1364a20dc2998c261113faef789e3d2c1c3bdd5ceba",
+    "snapshotSha256": "sha256:981f3b4a4daf6baa611498a7272d786322c02eadb2d12746e6cc3df84ca5d140",
+    "files": [
+      {
+        "path": "commands.mjs",
+        "sha256": "sha256:98add9f4c900f815b6fc7cd4cd336cc4f6d9c307578837672c38649ef76ff7af",
+        "bytes": 8714
+      },
+      {
+        "path": "controller.mjs",
+        "sha256": "sha256:79f75c01269c012450372b057d29bb4414b4c096453c800f388c0b4e8c0fccef",
+        "bytes": 37952
+      },
+      {
+        "path": "input-driver.mjs",
+        "sha256": "sha256:fe0692fc59447c30a2f2c1452a57893041ef430dd6d6095a89db07d882e498bb",
+        "bytes": 3549
+      },
+      {
+        "path": "input.mjs",
+        "sha256": "sha256:1b60e9ee9abf37cd322da2d2e00153f5f2cbca48b05fbb47b339002da35c4b14",
+        "bytes": 6169
+      },
+      {
+        "path": "keys.mjs",
+        "sha256": "sha256:f6b34e77591f487e9af136af24f255f07533b20c2251e99d165d4387cd24cfa2",
+        "bytes": 2038
+      },
+      {
+        "path": "main.mjs",
+        "sha256": "sha256:af803c0bca2ebfd593fb444afa001d8db78536b0a0f46a54489fc03c74da7bcd",
+        "bytes": 14156
+      },
+      {
+        "path": "mouse.mjs",
+        "sha256": "sha256:91caf6f17934152cec2e236cc802b1f118a8b4da1479e4ca5a3c444fa5958ccd",
+        "bytes": 2405
+      },
+      {
+        "path": "render.mjs",
+        "sha256": "sha256:4409507f78306100b70abbbb4fbecd0de20d929407e68f0f11bdfc4c23457d3e",
+        "bytes": 47284
+      },
+      {
+        "path": "stdin.mjs",
+        "sha256": "sha256:d42b1b43500231a94e3d7c8ede2ac3395434d84dbb3b4f96d1cb123de40fc777",
+        "bytes": 9996
+      },
+      {
+        "path": "supervisor-client.mjs",
+        "sha256": "sha256:a4cd2db4098016270f7d0a7cd90a263755c1f3a08adaaaf70c9423d3247fec39",
+        "bytes": 7277
+      },
+      {
+        "path": "theme.mjs",
+        "sha256": "sha256:ba4bfae3f575197916717919c5ceed86ada514c86961d09a7f67a4d10c8ebb68",
+        "bytes": 2089
+      },
+      {
+        "path": "views.mjs",
+        "sha256": "sha256:5fecbce0781e3e4205620f0839388c7adb945cb1b37857e896c80e43c7cabe1a",
+        "bytes": 18794
+      },
+      {
+        "path": "width.mjs",
+        "sha256": "sha256:9e595716f29373ce4ab0695482c81766f6452fc44d5019187a89d99504b9cffe",
+        "bytes": 3625
+      }
+    ]
+  }
+}
