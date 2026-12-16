@@ -1,8 +1,8 @@
 # API 与兼容性
 
-本文说明 RSIAgent 0.1.0 对外承诺哪些接口、如何版本化、哪些东西可以随实现变化，以及发布前应满足的兼容测试要求。
+本文说明 RSIAgent 0.1.1 对外承诺哪些接口、如何版本化、哪些东西可以随实现变化，以及发布前应满足的兼容测试要求。
 
-当前版本 `0.1.0`。适合阅读的人：插件/工具作者、集成方、维护者。
+当前版本 `0.1.1`。适合阅读的人：插件/工具作者、集成方、维护者。
 
 ## 1. 版本策略
 
@@ -27,6 +27,7 @@
 | 工具 manifest | `rsi.tool/1` 的字段集合与生命周期语义 |
 | UI 插件 manifest | `rsi.plugin/1` 的字段集合、发现层级与完整性校验 |
 | UI 插件进程接口 | entry 的启动参数、环境变量、fd3 ready/heartbeat 握手、只读契约 |
+| UI 插件只读信息 API | 公共入口 `src/cli/read-api.mjs`（经 `RSI_READ_API`/`RSI_READ_API_VERSION` 注入）；导出 `readStatus`/`readEvents`/`readConfigShow`/`readSnapshot` 的签名、参数校验与返回 schema；只读/脱敏保证。详见 [read-api.md](./read-api.md) |
 | 队列与来源 | `.rsi/requests/*.json`（`rsi.request/1`）、`.rsi/human/*.json`（`rsi.human/1`）的顶层字段与消费规则 |
 | 数据布局 | `.rsi/` 与 `<RSI_HOME>/` 中承载事实的目录/文件名（见第 9 节） |
 | JSON 输出 | `schema` 标识（如 `rsi.status/1`）出现时，既有顶层字段保持含义；只允许新增字段 |
@@ -44,7 +45,7 @@
 - `.rsi/tmp/`、`.rsi/locks/`、注册表缓存、`status.json`、`host-state.json`、`ui/` 下的状态文件；
 - 测试文件、fixture 与维护资料（不作为接口；发布包只包含 `package.json` 的 `files` 列表中的文件）。
 
-插件和外部工具应通过 CLI、JSON、账本/事件、manifest、队列文件等稳定面与 RSIAgent 交互，不应依赖直接 import 内核源码；直接耦合源码模块布局不在硬性兼容承诺内。如果未来提供 JS SDK，会另立稳定的入口与版本化约定，届时以该 SDK 的文档为准。
+插件和外部工具应通过 CLI、JSON、账本/事件、manifest、队列文件等稳定面与 RSIAgent 交互，不应依赖直接 import 内核源码；直接耦合源码模块布局不在硬性兼容承诺内。UI 插件读取工作区信息的受支持 JS 入口是公共只读信息 API（`src/cli/read-api.mjs`，经环境变量 `RSI_READ_API` 注入，见 [read-api.md](./read-api.md)）；它只暴露只读投影，属于稳定面。除此之外若未来提供通用 JS SDK，会另立稳定的入口与版本化约定。
 
 稳定面里的“字段语义不变”不等于“字节级输出不变”：JSON 可以增加字段，文本输出可以调整排版。集成方应解析 JSON 或检查 `schema`，不要依赖整段终端文本。
 
@@ -112,12 +113,12 @@
 UI 插件由 `rsi tui` 启动器以独立进程运行，当前协议版本由环境变量 `RSI_UI_PROTOCOL=1` 标识。接口：
 
 - 启动命令：`node <entry>`；参数包含 `--workspace <绝对路径>`、`--color auto|never|always`、`--plugin <name>@<version>`，以及可选的 `--session <id>`、`--new`、`--tab <tab>`、`--filter <text>`。快照/预览与 oracle 套件会使用 `--snapshot --width <N> --height <N> --color never`，并可选 `--now <ISO>`、`--after-seq <N>`；插件必须支持这种单帧、无 ANSI、不写文件的输出模式。
-- 环境变量：`RSI_WORKSPACE`、`RSI_HOME`、`RSI_CLI`（内核 CLI 路径）、`RSI_UI_PROTOCOL`、`RSI_UI_COLOR`、`RSI_VERSION`；可选 `RSI_CONFIG`、`RSI_REFRESH_MS`、`RSI_HEARTBEAT_MS`、`RSI_EVENT_WINDOW`、`RSI_ACTION_WINDOW`、`RSI_UI_SELF`、`RSI_UI_FALLBACK_FROM`。provider 密钥不会传入。
+- 环境变量：`RSI_WORKSPACE`、`RSI_HOME`、`RSI_CLI`（内核 CLI 路径）、`RSI_UI_PROTOCOL`、`RSI_UI_COLOR`、`RSI_VERSION`、`RSI_READ_API`（公共只读信息 API 入口的绝对路径）、`RSI_READ_API_VERSION`（当前 `"1"`）；可选 `RSI_CONFIG`、`RSI_REFRESH_MS`、`RSI_HEARTBEAT_MS`、`RSI_EVENT_WINDOW`、`RSI_ACTION_WINDOW`、`RSI_UI_SELF`、`RSI_UI_FALLBACK_FROM`、`RSI_UI_DIRECT_READ`（`"0"` 时禁用 API、强制走 CLI 回退；启动器从自身环境转发）。provider 密钥不会传入。
 - 握手：插件通过 fd 3 写 JSON 行。`{"type":"ready"}` 表示已就绪；`{"type":"heartbeat"}` 表示存活。启动器按 ready 超时、heartbeat 超时与实际退出判断失败。
-- 数据访问：插件通过 `RSI_CLI` 调用只读命令（`status --json`、`events`、`config show` 等），人类命令写 `<工作区>/.rsi/human/`；它不应直接写账本。`readOnly` 与 `snapshot` 是契约与校验项，不是 OS 沙箱。
+- 数据访问：**首选**公共只读信息 API——插件在自己进程内 `await import(pathToFileURL(process.env.RSI_READ_API).href)`，调用 `readStatus`/`readEvents`/`readConfigShow`/`readSnapshot` 直读与 CLI `--json` 同语义的投影（不 spawn CLI、不依赖启动器喂数据）；所有 UI 插件（内置与外部）使用同一入口，无内置特判。API 不可用（未注入、加载失败、版本不符）或显式设置 `RSI_UI_DIRECT_READ=0` 时，插件回退为通过 `RSI_CLI` 调只读命令（`status --json`、`events --json`、`config show --json`）。完整契约（options/返回 schema/参数校验/脱敏/undefined 字段的 JSON 等价性/版本协商/回退）见 [read-api.md](./read-api.md)。人类命令写 `<工作区>/.rsi/human/`；插件不应直接写账本或配置，API 也不暴露任何写句柄/锁/密钥。`readOnly` 与 `snapshot` 是契约与校验项，不是 OS 沙箱：插件以同一 OS 用户运行，技术上仍可直接访问文件系统。
 - 预览：`rsi tui --plugin <name>@<version> --snapshot` 可用于验证 stable/trial/builtin 版本（不接受 candidate）。`rsi plugin validate <versionDir>` 校验 manifest 与完整性。
 
-UI 插件接口属于对外兼容面：新增参数/环境变量时保留既有项；破坏性调整需要新的协议版本与迁移期。`0.1.0` 的实际行为以内置 `plugins/ui/tui/versions/1.0.0` 与 `src/cli/tui.mjs` 为准。
+UI 插件接口属于对外兼容面：新增参数/环境变量时保留既有项；破坏性调整需要新的协议版本与迁移期。`0.1.1` 的实际行为以内置 `plugins/ui/tui/versions/1.0.0` 与 `src/cli/tui.mjs` 为准。
 
 ### 4.4 队列文件
 
@@ -139,7 +140,7 @@ UI 插件接口属于对外兼容面：新增参数/环境变量时保留既有�
 
 ### 6.1 CLI
 
-- 子命令与已文档化的标志属于稳定面；新增标志不得让旧调用改变行为。`--help` 与子命令 `--help` 是权威的参数说明。
+- 子命令与已文档化的标志属于稳定面；新增标志不得让旧调用改变行为。`rsi help --all`（完整命令索引）与子命令 help（`rsi <cmd> --help` / `rsi help <cmd>`）是权威的参数说明。
 - 退出码：`0` 成功；`1` 运行/校验失败或数据损坏；`2` 用法/配置错误、未知会话、动作内调用仅限人类的命令；`3` 工作区锁或全局锁被占用。新增错误场景应尽量归入现有分类，需要新码时必须在大版本。
 - `rsi verify plan --oracle-config <file>`：文件解析失败、套件缺失/多套件未给 `--suite`、`kind` 不匹配、与 `--mode trial` 同用等本地参数错误退出 2 且不写请求；请求携带的 oracle 再由内核做工作区路径、类型、`suiteId` 与文件可用性校验。
 - `--json` 模式的正常输出是 stdout 上的一行/一个 JSON 文档；诊断信息写 stderr。账本损坏等情况下，某些命令仍会先输出可读 JSON 再以非零码退出（如 `status --json`），集成方应同时检查退出码与输出。
@@ -163,6 +164,7 @@ UI 插件接口属于对外兼容面：新增参数/环境变量时保留既有�
 | 内核清单 | `rsi.kernel.manifest/1` |
 | 全局账本 / 全局层 / 全局头 | `rsi.global.ledger/1` / `rsi.global.layer/1` / `rsi.global.head/1` |
 | 请求 / 人类命令 | `rsi.request/1` / `rsi.human/1` |
+| 公共只读 API 聚合返回（`readSnapshot`） | `rsi.tui-data/1`（内部字段 `status` 为 `rsi.status/1`、`config` 为 `rsi.config/1`、`events` 项与 `rsi.events/1` 相同） |
 | fork 快照 / seed / origin / control / workspace | `rsi.fork.snapshot/1`、`rsi.fork.seed/1`、`rsi.fork.origin/1`、`rsi.fork.control/1`、`rsi.fork.workspace/1` |
 | m1a 配置 / oracle 结果 | `rsi.m1a.config/1` / `rsi.oracle-result/1` |
 | prompt set / quarantine 标记 | `rsi.promptset/1` / `rsi.quarantine/1` |
@@ -204,20 +206,22 @@ UI 插件接口属于对外兼容面：新增参数/环境变量时保留既有�
 4. **旧 UI 插件。** 旧版本 `rsi.plugin/1` 版本目录通过 `rsi plugin validate`；启动器能按旧 manifest 拉起并完成 ready/heartbeat；回退链（active → previousStable → builtin）行为不变。
 5. **事件与投影。** 旧账本上的工具/经验/模式/claim/intent/fork/插件投影与上一版本一致（允许新增字段，不允许既有字段变义）；缺少 `oracle` / `oracleSource` 的旧 `verification.plan` 事件仍可投影与执行；带或不带 `expect` 的动作事件都可投影；`rsi audit <id>` 仍能追溯旧对象。
 6. **JSON 输出。** 对带 `schema` 的输出做“既有字段为超集”检查（类型与含义不变），不要求整段字节一致；`schema` 只在破坏性变更时升级。
-7. **CLI 契约。** 文档化命令/标志的退出码与人类/动作内限制不变；`--help` 覆盖稳定参数；新增标志不改变旧调用结果。
+7. **CLI 契约。** 文档化命令/标志的退出码与人类/动作内限制不变；`rsi help --all` 与子命令 help 覆盖稳定参数；新增标志不改变旧调用结果。
 8. **fixture 管理。** fixture 存放在仓库测试目录（不随发布包分发），不依赖本机临时路径、真实密钥或外网；测试使用假服务或密封的静态数据。至少保留上一发布主版本与每个次版本的 fixture；主版本迁移期保留上一主版本，或提供可复现的迁移测试。
+9. **公共只读信息 API。** 内置与外部 UI 插件使用同一入口（`RSI_READ_API`）；API 输出与对应 CLI `--json` 逐字段一致；只读调用不创建 `.rsi`、不改账本/配置/锁；损坏账本与配置脱敏语义不回退；非法事件参数（如 `tail:0`、`limit>2000`）显式失败；`RSI_UI_DIRECT_READ=0` 经启动器转发后确实回退到 CLI spawn（见 `tests/m1e-tui-dataplane.test.mjs`）。
 
 不满足上述要求的新版本不应发布，除非该版本就是一次明确标注的大版本破坏性变更，并同时更新本文的兼容矩阵与迁移说明。
 
 ## 10. 当前实现、承诺与计划
 
-| 项目 | 0.1.0 当前实现 | 对外承诺 | 计划中 |
+| 项目 | 0.1.1 当前实现 | 对外承诺 | 计划中 |
 | --- | --- | --- | --- |
 | 内核对外语义（账本/事件/证据、预算/超时、配置/迁移、CLI/JSON、插件/队列） | 已实现 | 稳定承诺，必须向下兼容；实现可重构但不得改变可观察契约 | 只增不改 |
 | 账本信封与哈希链 | 已实现，`v:1` | 旧账本可由新版本校验与读取 | 新事件类型只增不改 |
 | 全局账本 schema | `rsi.global.ledger/1`，事件白名单 | 旧全局账本可读；不承诺旧版本读新全局事件 | 新全局事件需升版本/迁移 |
 | 工具/UI manifest | `rsi.tool/1`、`rsi.plugin/1`，封闭 schema | 新版本读旧 manifest；旧版本读新字段不承诺 | 新字段需 schema 版本策略 |
 | UI 插件协议 | 独立进程、fd3 ready/heartbeat、`RSI_UI_PROTOCOL=1` | 保留既有参数/环境变量/握手 | 协议升级需新版本标识 |
+| 公共只读信息 API（UI 插件） | `RSI_READ_API` 注入 `src/cli/read-api.mjs`，`RSI_READ_API_VERSION=1`；导出 `readStatus`/`readEvents`/`readConfigShow`/`readSnapshot`；内置 TUI 与外部插件共用；`RSI_UI_DIRECT_READ=0` 回退 CLI | 只读/脱敏/参数校验/返回 schema 稳定，只做加法；不暴露写句柄或密钥；详见 [read-api.md](./read-api.md) | 新只读能力以新增导出/可选字段加入；破坏性变更递增 `READ_API_VERSION` 并保留 CLI 回退 |
 | 配置 schema | `rsi.config/1`，严格未知键，迁移告警 | 旧配置可读；默认值与优先级稳定 | 新增字段带默认值 |
 | CLI JSON | 上表的 `schema` 前缀 | 现有字段只增不改，`schema` 不随小版本变化 | 新增 schema 值允许 |
 | 旧版本读新数据 | 不保证；全局事件白名单会拒绝未知类型 | 向后读是承诺，向前读不是 | 若需向前兼容，另立 schema 版本 |

@@ -1,6 +1,6 @@
 {
   "name": "@guaidao2/rsiagent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "RSIAgent：自托管通用 agent，只追加账本、内核验证、工具/模式/全局层与 fork",
   "license": "MIT",

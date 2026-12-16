@@ -3,6 +3,7 @@
 #
 # curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/install.sh | bash
 # curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/install.sh | bash -s -- --mirror https://ghproxy.net/https://github.com
+# 先 git clone 了仓库时，可以在仓库里运行：bash scripts/install.sh --local
 #
 # The installer clones a release tag, then runs `npm install -g` from that local
 # checkout. It does not need npmjs login or an npm-published package; npm is
@@ -15,6 +16,7 @@ MIRROR="${RSI_GIT_MIRROR:-}"
 REPO_URL="${RSI_REPO_URL:-}"
 PREFIX="${RSI_INSTALL_PREFIX:-}"
 KEEP_TEMP=0
+LOCAL=0
 
 usage() {
   cat <<'EOF'
@@ -27,15 +29,18 @@ usage() {
                              （会拼接 /guaidao2/RSIAgent.git）
                            - 或完整仓库 URL（含 .git）
   --repo-url <url>         直接指定完整 Git 仓库地址（优先于 --mirror）
+  --local                  用当前源码检出（scripts/ 的上一级目录）打包安装，
+                           跳过 GitHub 克隆；--version/--mirror/--repo-url 被忽略
   --prefix <dir>           npm 全局安装前缀；默认用 npm 自己的全局前缀
-  --keep-temp              保留克隆目录（调试用）
+  --keep-temp              保留临时目录（克隆或打包目录，调试用）
   -h, --help               显示本帮助
 
 环境变量: RSI_VERSION, RSI_GIT_MIRROR, RSI_REPO_URL, RSI_INSTALL_PREFIX
 示例:
   curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/install.sh | bash
   curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/install.sh | bash -s -- --mirror https://ghproxy.net/https://github.com
-  curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/install.sh | bash -s -- --version v0.1.0 --prefix "$HOME/.local"
+  curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/install.sh | bash -s -- --version v0.1.1 --prefix "$HOME/.local"
+  bash scripts/install.sh --local
 EOF
 }
 
@@ -70,6 +75,10 @@ while [ $# -gt 0 ]; do
       KEEP_TEMP=1
       shift
       ;;
+    --local)
+      LOCAL=1
+      shift
+      ;;
     -h|--help)
       usage
       exit 0
@@ -80,45 +89,67 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-for cmd in git node npm; do
+for cmd in node npm; do
   command -v "$cmd" >/dev/null 2>&1 || die "缺少命令 $cmd；请先安装 Git、Node.js >= 22.20.0 和 npm"
 done
+if [ "$LOCAL" != "1" ]; then
+  command -v git >/dev/null 2>&1 || die "缺少命令 git；请先安装 Git、Node.js >= 22.20.0 和 npm"
+fi
 
 node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=20)?0:1)' \
   || die "需要 Node.js >= 22.20.0（当前 $(node --version)）"
 
-# Interactive mirror choice only when no mirror was supplied and stdout is a TTY.
-# Piped stdin (curl | bash) does not prevent reading the terminal via /dev/tty.
-if [ -z "$REPO_URL" ] && [ -z "$MIRROR" ] && [ -t 1 ] && [ -r /dev/tty ] && [ "${RSI_NONINTERACTIVE:-}" != "1" ]; then
-  printf '\n选择 Git 源：\n  1) GitHub 官方（默认）\n  2) 自定义 Git 镜像\n输入 1/2 [1]: ' >/dev/tty
-  choice=""
-  read -r choice < /dev/tty || true
-  if [ "$choice" = "2" ]; then
-    printf '输入镜像前缀（如 https://ghproxy.net/https://github.com）或完整仓库 URL：' >/dev/tty
-    read -r MIRROR < /dev/tty || true
-    [ -n "$MIRROR" ] || die "未输入镜像地址"
+if [ "$LOCAL" = "1" ]; then
+  # Local mode: use the checkout containing this script. When the script is
+  # piped from curl (BASH_SOURCE unreadable), fall back to the current directory.
+  local_script="${BASH_SOURCE[0]:-}"
+  SRC=""
+  if [ -n "$local_script" ] && [ -f "$local_script" ]; then
+    local_dir="$(cd "$(dirname "$local_script")" && pwd)"
+    SRC="$(cd "$local_dir/.." && pwd)"
   fi
-fi
-
-if [ -n "$REPO_URL" ]; then
-  REPO="$REPO_URL"
-elif [ -n "$MIRROR" ]; then
-  case "$MIRROR" in
-    *RSIAgent.git|*RSIAgent) REPO="$MIRROR" ;;
-    *) REPO="${MIRROR%/}/guaidao2/RSIAgent.git" ;;
-  esac
+  if [ -z "$SRC" ] || [ ! -f "$SRC/package.json" ]; then
+    SRC="$PWD"
+  fi
+  [ -f "$SRC/package.json" ] || die "--local 需要在已克隆的 RSIAgent 源码目录里运行（找不到 package.json）"
+  if ! node -e 'const p=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); process.exit(p.name === "@guaidao2/rsiagent" ? 0 : 1)' "$SRC/package.json"; then
+    die "--local 指向的目录不是 RSIAgent 源码：$SRC"
+  fi
+  printf '使用本地源码：%s\n' "$SRC"
 else
-  REPO="$REPO_DEFAULT"
-fi
+  # Interactive mirror choice only when no mirror was supplied and stdout is a TTY.
+  # Piped stdin (curl | bash) does not prevent reading the terminal via /dev/tty.
+  if [ -z "$REPO_URL" ] && [ -z "$MIRROR" ] && [ -t 1 ] && [ -r /dev/tty ] && [ "${RSI_NONINTERACTIVE:-}" != "1" ]; then
+    printf '\n选择 Git 源：\n  1) GitHub 官方（默认）\n  2) 自定义 Git 镜像\n输入 1/2 [1]: ' >/dev/tty
+    choice=""
+    read -r choice < /dev/tty || true
+    if [ "$choice" = "2" ]; then
+      printf '输入镜像前缀（如 https://ghproxy.net/https://github.com）或完整仓库 URL：' >/dev/tty
+      read -r MIRROR < /dev/tty || true
+      [ -n "$MIRROR" ] || die "未输入镜像地址"
+    fi
+  fi
 
-if [ "$VERSION" = "latest" ]; then
-  VERSION="$(git ls-remote --tags --refs --sort=-v:refname "$REPO" 'v*' 2>/dev/null | sed -n '1s#.*refs/tags/##p')"
-  [ -n "$VERSION" ] || die "读不到 $REPO 的版本 tag；请检查网络或使用 --mirror / --repo-url"
+  if [ -n "$REPO_URL" ]; then
+    REPO="$REPO_URL"
+  elif [ -n "$MIRROR" ]; then
+    case "$MIRROR" in
+      *RSIAgent.git|*RSIAgent) REPO="$MIRROR" ;;
+      *) REPO="${MIRROR%/}/guaidao2/RSIAgent.git" ;;
+    esac
+  else
+    REPO="$REPO_DEFAULT"
+  fi
+
+  if [ "$VERSION" = "latest" ]; then
+    VERSION="$(git ls-remote --tags --refs --sort=-v:refname "$REPO" 'v*' 2>/dev/null | sed -n '1s#.*refs/tags/##p')"
+    [ -n "$VERSION" ] || die "读不到 $REPO 的版本 tag；请检查网络或使用 --mirror / --repo-url"
+  fi
+  case "$VERSION" in
+    v*) ;;
+    *) VERSION="v$VERSION" ;;
+  esac
 fi
-case "$VERSION" in
-  v*) ;;
-  *) VERSION="v$VERSION" ;;
-esac
 
 TMP_ROOT="${TMPDIR:-/tmp}"
 tmp="$(mktemp -d "${TMP_ROOT%/}/rsiagent-install.XXXXXX")"
@@ -131,10 +162,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-SRC="$tmp/RSIAgent"
-printf '从 %s 克隆 %s ...\n' "$REPO" "$VERSION"
-if ! git clone --depth 1 --branch "$VERSION" "$REPO" "$SRC"; then
-  die "克隆失败；可换镜像重试：--mirror https://ghproxy.net/https://github.com，或 --repo-url <完整仓库地址>"
+if [ "$LOCAL" != "1" ]; then
+  SRC="$tmp/RSIAgent"
+  printf '从 %s 克隆 %s ...\n' "$REPO" "$VERSION"
+  if ! git clone --depth 1 --branch "$VERSION" "$REPO" "$SRC"; then
+    die "克隆失败；可换镜像重试：--mirror https://ghproxy.net/https://github.com，或 --repo-url <完整仓库地址>"
+  fi
 fi
 
 printf '打包并安装依赖，写入全局命令（npm install -g，无需 npm 登录）...\n'

@@ -32,4 +32,4 @@
 
 ## 按需入口
 
-细节用 `rsi --help`、`rsi <cmd> --help`、`rsi doc <topic>`、`rsi status`、`rsi boot`、`rsi recall`、`rsi experience show` 按需查；这些入口不默认注入上下文。
+细节用 `rsi help --all`、`rsi <cmd> --help`、`rsi doc <topic>`、`rsi status`、`rsi boot`、`rsi recall`、`rsi experience show` 按需查；这些入口不默认注入上下文。

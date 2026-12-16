@@ -199,12 +199,16 @@ test('CLI 基础：help/version/未知命令/用法错误/缺 model/缺 key/空�
   try {
     const help = runCli(['--help'], { cwd: ws, env: cleanEnv() });
     assert.equal(help.status, 0);
-    for (const text of ['rsi run', 'rsi status', 'rsi verify', 'rsi ledger head', '--workspace', '--config', '--provider', '--anthropic-version', '--kind', '--persistence']) {
+    // 默认帮助是给人类看的简明入口；完整内部命令索引在 `rsi help --all`。
+    for (const text of ['rsi setup', 'rsi tui', 'rsi run --goal', 'rsi run --continue', 'rsi status', 'rsi events', 'rsi config', '--workspace', '--config', '--rsi-home', '--help', '--version', 'rsi help --all', 'rsi <命令> -h']) {
       assert.ok(help.stdout.includes(text), `help 应包含 ${text}`);
+    }
+    for (const internal of ['M1a 工具闭环', 'M1b 文明层', 'rsi tool publish', '--anthropic-version', '--persistence']) {
+      assert.ok(!help.stdout.includes(internal), `默认帮助不应包含内部内容 ${internal}`);
     }
     const version = runCli(['--version'], { cwd: ws, env: cleanEnv() });
     assert.equal(version.status, 0);
-    assert.equal(version.stdout.trim(), '0.1.0');
+    assert.equal(version.stdout.trim(), '0.1.1');
     const unknown = runCli(['frobnicate'], { cwd: ws, env: cleanEnv() });
     assert.equal(unknown.status, 2);
     assert.ok(unknown.stderr.includes('未知命令'));

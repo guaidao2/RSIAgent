@@ -66,6 +66,8 @@ import { cmdSetup } from './setup.mjs';
 import { cmdConfig } from './config-cli.mjs';
 import { cmdPlugin } from './plugin-cli.mjs';
 import { cmdTui } from './tui.mjs';
+import { buildStatusPayload, collectStatus, collectM1aStatus, manifestOf, readBasePromptCli, firstLine, rsiHomeForRead } from './readonly-status.mjs';
+import { buildEventsPayload } from './readonly-events.mjs';
 import { cmdFork } from './fork.mjs';
 import { resolveHelpByPath, resolveHelpForArgv } from './help.mjs';
 import { projectForks, forkRootFor, childWorkspaceOf, loadForkChildContext, effectiveBudgetForRecord } from '../kernel/fork.mjs';
@@ -83,7 +85,40 @@ class UsageError extends Error {
   }
 }
 
-const USAGE = `RSIAgent M1g + M1e — 单进程、单工作区（bash + requests + 文明层 + 配置/TUI/插件 + read_image）
+// 默认帮助（rsi -h / --help / help）：给人类看的简明入口。完整内部命令索引见 rsi help --all（FULL_USAGE）。
+const USAGE = `RSIAgent — 自托管、可审计的通用 agent：在终端里运行任务，并把过程记入工作区账本。
+
+用法:
+  rsi <命令> [选项]
+
+快速开始:
+  rsi setup                         首次配置模型（provider / baseUrl / model / 密钥）
+  rsi tui                           打开交互界面（默认恢复最近会话；Tab 打开总面板）
+  rsi run --goal "<目标>"           运行一个任务（适合脚本/无人值守）
+  rsi run --continue                续跑最近一次会话
+  rsi status                        查看当前会话、运行状态与预算
+  rsi events                        只读查看事件流（--json 便于脚本读取）
+  rsi config show|get|set|unset     查看或修改配置
+
+常用选项:
+  --workspace <dir>   工作区根目录（默认当前目录；会话、账本与产物都在这里）
+  --config <file>     指定配置文件
+  --rsi-home <dir>    配置与全局数据目录（默认 RSI_HOME，或用户主目录下 .rsi）
+  -h, --help          显示帮助；rsi <命令> -h 查看指定命令的用法与选项
+  -V, --version       显示版本
+
+退出码:
+  0 成功；1 运行或校验失败；2 用法/配置错误；3 工作区或全局锁被占用
+
+更多信息:
+  rsi <命令> -h       查看某个命令的用法、选项与示例（如 rsi tui -h）
+  rsi help --all      完整命令索引（含内部/维护/自动改进命令；供进阶用户、脚本与 agent 查阅）
+  rsi doc --help      内置按需文档的主题入口
+  README.md, doc/     安装、配置与使用说明
+`;
+
+// rsi help --all：完整命令索引（原来的详细用法，含内部/维护/自动改进命令）。
+const FULL_USAGE = `RSIAgent M1g + M1e — 单进程、单工作区（bash + requests + 文明层 + 配置/TUI/插件 + read_image）
 
 用法:
   rsi run --goal "<目标>" [选项]
@@ -310,33 +345,6 @@ function parseArgs(args, { value = [], multi = [], bool = [] } = {}) {
 
 function toCamel(flag) {
   return flag.replace(/^--/, '').replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
-}
-
-function firstLine(text, max = 120) {
-  const s = String(text ?? '').replace(/\s+/g, ' ').trim();
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}
-
-function readBasePromptCli() {
-  const file = path.join(INSTALL_ROOT, 'prompts', 'base.md');
-  let buf;
-  try {
-    buf = fs.readFileSync(file);
-  } catch (err) {
-    throw new StartupError(`无法读取系统提示词 ${file}：${err.message}`, 'BASE_PROMPT_INVALID');
-  }
-  if (buf.length > BASE_PROMPT_MAX_BYTES) {
-    throw new StartupError(`系统提示词超过 ${BASE_PROMPT_MAX_BYTES} UTF-8 字节上限（实际 ${buf.length} 字节）：${file}`, 'BASE_PROMPT_TOO_LARGE');
-  }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
-  } catch {
-    throw new StartupError(`系统提示词不是合法 UTF-8：${file}`, 'BASE_PROMPT_INVALID');
-  }
-}
-
-function sha256TagOf(text) {
-  return sha256Tag(text);
 }
 
 function readJsonFile(file, label, { required = false } = {}) {
@@ -623,206 +631,6 @@ async function cmdRun(args) {
   }
 }
 
-function collectStatus(events) {
-  const sessions = [];
-  const runs = [];
-  const runById = new Map();
-  const actions = new Map();
-  const hints = [];
-  const skipped = [];
-  const budgets = [];
-  const compactions = [];
-  for (const ev of events) {
-    switch (ev.type) {
-      case 'session.started':
-        sessions.push({
-          sessionId: ev.sessionId ?? null,
-          goal: ev.data?.goal ?? '',
-          createdBy: ev.data?.createdBy ?? null,
-          channel: ev.data?.channel ?? null,
-          createdAt: ev.ts,
-          seq: ev.seq,
-        });
-        break;
-      case 'run.started': {
-        const run = {
-          runId: ev.runId,
-          sessionId: ev.sessionId,
-          goal: ev.data?.goal ?? '',
-          model: ev.data?.model ?? null,
-          previousRunId: ev.data?.previousRunId ?? null,
-          resumed: Boolean(ev.data?.resumed),
-          budget: ev.data?.budget ?? null,
-          startedSeq: ev.seq,
-          startedAt: ev.ts,
-          status: 'open',
-          reason: null,
-          endedSeq: null,
-          endedAt: null,
-        };
-        runs.push(run);
-        runById.set(ev.runId, run);
-        break;
-      }
-      case 'run.ended': {
-        const run = runById.get(ev.runId);
-        if (run) {
-          run.status = ev.data?.status ?? 'unknown';
-          run.reason = ev.data?.reason ?? null;
-          run.endedSeq = ev.seq;
-          run.endedAt = ev.ts;
-          if (Number.isFinite(ev.data?.activeWallMs)) run.activeWallMs = ev.data.activeWallMs;
-        }
-        break;
-      }
-      case 'human.hint':
-        hints.push({
-          kind: ev.data?.kind ?? 'directive',
-          text: ev.data?.text ?? '',
-          persistence: ev.data?.persistence ?? null,
-          channel: ev.data?.channel ?? null,
-          verified: ev.data?.verified ?? null,
-          sessionId: ev.sessionId ?? null,
-          seq: ev.seq,
-          ts: ev.ts,
-        });
-        break;
-      case 'action.registered': {
-        const id = ev.data.actionId;
-        if (!actions.has(id)) {
-          actions.set(id, {
-            actionId: id,
-            turn: ev.data.turn ?? null,
-            callIndex: ev.data.callIndex ?? null,
-            callId: ev.data.callId ?? null,
-            command: ev.data.args?.command ?? '',
-            cwd: ev.data.cwd ?? null,
-            registeredSeq: ev.seq,
-            executedSeq: null,
-            evaluatedSeq: null,
-            outcome: null,
-            exitCode: null,
-            verdict: null,
-            evidenceIds: [],
-            unmatched: [],
-          });
-        }
-        break;
-      }
-      case 'action.executed': {
-        const a = actions.get(ev.data.actionId);
-        if (a) {
-          a.executedSeq = ev.seq;
-          a.outcome = ev.data.outcome ?? null;
-          a.exitCode = ev.data.exitCode ?? null;
-          a.evidenceIds = Array.isArray(ev.data.evidenceIds) ? ev.data.evidenceIds : [];
-        }
-        break;
-      }
-      case 'expectation.evaluated': {
-        const a = actions.get(ev.data.actionId);
-        if (a) {
-          a.evaluatedSeq = ev.seq;
-          a.verdict = ev.data.verdict ?? null;
-          a.unmatched = Array.isArray(ev.data.unmatched) ? ev.data.unmatched : [];
-        }
-        break;
-      }
-      case 'action.skipped':
-        skipped.push({
-          runId: ev.runId ?? null,
-          turn: ev.data?.turn ?? null,
-          callIndex: ev.data?.callIndex ?? null,
-          callId: ev.data?.callId ?? null,
-          reason: ev.data?.reason ?? null,
-          recoveredByRunId: ev.data?.recoveredByRunId ?? null,
-        });
-        break;
-      case 'budget.exhausted':
-        budgets.push({ limit: ev.data?.limit, used: ev.data?.used, kind: ev.data?.kind, seq: ev.seq });
-        break;
-      case 'context.compacted':
-        compactions.push({
-          seq: ev.seq,
-          runId: ev.runId ?? null,
-          method: ev.data?.method ?? null,
-          failureKind: ev.data?.failureKind ?? null,
-          coveredFromSeq: ev.data?.coveredFromSeq ?? null,
-          coveredToSeq: ev.data?.coveredToSeq ?? null,
-          firstKeptSeq: ev.data?.firstKeptSeq ?? null,
-          keepRecentActions: ev.data?.keepRecentActions ?? null,
-          tokensBefore: ev.data?.tokensBefore ?? null,
-          tokensAfter: ev.data?.tokensAfter ?? null,
-          chainDepth: ev.data?.chainDepth ?? null,
-        });
-        break;
-      default:
-        break;
-    }
-  }
-  const actionList = [...actions.values()];
-  const unknownActions = actionList
-    .filter((a) => a.outcome === 'unknown' || a.executedSeq === null)
-    .map((a) => ({ ...a, unknownReason: a.executedSeq === null ? 'no-executed' : 'interrupted' }));
-  for (const run of runs) {
-    const runEvents = events.filter((e) => e.runId === run.runId);
-    run.tokens = ledgerUsageTokens(runEvents);
-    const failures = runEvents.filter((e) => e.type === 'model.call.failed' && e.data?.purpose !== 'summary');
-    const mainFailures = failures.filter((e) => e.data?.phase !== 'wait' && e.data?.notSent !== true);
-    const fallbacks = runEvents
-      .filter((e) => e.type === 'model.provider.fallback' && e.data?.switched !== false)
-      .map((e) => ({ from: e.data?.fromProfile ?? null, to: e.data?.toProfile ?? null, atSeq: e.seq }));
-    const last = failures.length ? failures[failures.length - 1] : null;
-    let state = 'none';
-    if (last) {
-      const recoveredAfter = runEvents.some((e) => e.seq > last.seq && e.type === 'model.response');
-      const lastKind = last.data?.errorKind;
-      if (last.data?.final === true) {
-        state = run.status === 'cancelled' || lastKind === 'cancelled' || lastKind === 'human_stop' ? 'cancelled' : 'failed';
-      } else if (run.status === 'open') {
-        state = 'retrying';
-      } else if (recoveredAfter || run.status === 'idle' || run.status === 'budget') {
-        state = 'recovered';
-      } else if (run.status === 'cancelled') {
-        state = 'cancelled';
-      } else {
-        state = 'failed';
-      }
-    }
-    run.retry = {
-      attempts: mainFailures.length,
-      retries: failures.filter((e) => e.data?.willRetry === true).length,
-      fallbacks,
-      lastFailure: last
-        ? {
-            seq: last.seq,
-            attempt: last.data?.attempt ?? null,
-            errorKind: last.data?.errorKind ?? null,
-            ...(Number.isInteger(last.data?.httpStatus) ? { httpStatus: last.data.httpStatus } : {}),
-            retryable: Boolean(last.data?.retryable),
-            final: Boolean(last.data?.final),
-            willRetry: Boolean(last.data?.willRetry),
-            waitMs: last.data?.waitMs ?? 0,
-            message: last.data?.message ?? '',
-            ...(last.data?.profile ? { profile: last.data.profile } : {}),
-          }
-        : null,
-      state,
-    };
-  }
-  return {
-    sessions,
-    runs,
-    lastRun: runs.length ? runs[runs.length - 1] : null,
-    actions: actionList,
-    unknownActions,
-    hints,
-    skippedActions: skipped,
-    budgets,
-    compactions,
-  };
-}
-
 function emitStatus(payload, info, st, ws, json) {
   const code = info.errors.length > 0 ? 1 : 0;
   if (json) {
@@ -986,244 +794,26 @@ async function cmdStatus(args) {
   }
   if (flags._.length > 0) throw new UsageError(`status 不接受位置参数：${flags._.join(' ')}`);
   const ws = path.resolve(flags.workspace ?? process.cwd());
-  const dataDir = path.join(ws, '.rsi');
-  const info = inspectLedger({ dir: dataDir });
-  const st = collectStatus(info.events);
-  const latestSession = flags.session
-    ? st.sessions.find((s) => s.sessionId === flags.session) ?? null
-    : st.sessions.length
-      ? st.sessions[st.sessions.length - 1]
-      : null;
-  const m1a = collectM1aStatus(ws, info.events);
-  const cfg = m1aConfigForStatus();
-  const basePrompt = readBasePromptCli();
-  let cfgStatus;
-  try {
-    cfgStatus = await loadConfig(flags);
-  } catch {
-    cfgStatus = normalizeConfig({});
-  }
-  let globalLayerForStatus;
-  try {
-    globalLayerForStatus = loadGlobalLayer({
-      rsiHome: cfgStatus.rsiHome ?? rsiHomeForRead(flags),
-      config: cfgStatus,
-      readOnly: true,
-      readWaitMs: cfgStatus.promotion?.readWaitMs ?? 3000,
-    });
-  } catch (err) {
-    // 全局损坏 → status exit 1（不伪造空层）
-    if (err instanceof StartupError) throw err;
-    throw err;
-  }
-  const modeStateFull = resolveModeState(info.events, cfgStatus, { globalLayer: globalLayerForStatus });
-  const modeState = {
-    activeModes: modeStateFull.activeModes,
-    rawModes: modeStateFull.rawModes,
-    undefinedModes: modeStateFull.undefinedModes,
-    retiredModes: modeStateFull.retiredModes,
-    invalidModes: modeStateFull.invalidModes,
-    definitions: modeStateFull.definitions,
-    vetoed: [...vetoedModeNames(info.events)],
-  };
-  const activeModes = modeState.activeModes;
-  const toolResolveForStatus = resolveToolCandidates({ workspaceEvents: info.events, globalLayer: globalLayerForStatus, activeModes, ws });
-  const promosForStatus = projectPromotions(info.events);
-  const activeAddenda = resolveActiveAddenda({ events: info.events, ws, activeModes });
-  const memLatest = latestMemorySnapshot(info.events);
-  const memCfg = cfgStatus.civilization.memory;
-  const memScan = scanMemory(ws, memCfg, { withText: false });
-  const bootEvs = info.events.filter((e) => e.type === 'boot.digest');
-  const lastBoot = bootEvs.length ? bootEvs[bootEvs.length - 1] : null;
-  const bootSummary = lastBoot
-    ? {
-        lastDigestSeq: lastBoot.seq,
-        digestSha256: lastBoot.data?.digestSha256 ?? null,
-        bytes: lastBoot.data?.bytes ?? null,
-        maxBytes: lastBoot.data?.maxBytes ?? null,
-        truncated: Boolean(lastBoot.data?.truncated),
-        sections: lastBoot.data?.sections ?? [],
-        ...(flags.boot
-          ? { text: lastBoot.data?.text ?? '', injected: lastBoot.data?.injected ?? {}, systemSha256: lastBoot.data?.systemSha256 ?? null, promptSetSha: lastBoot.data?.promptSetSha ?? null }
-          : {}),
-      }
-    : { lastDigestSeq: null, digestSha256: null, bytes: null, maxBytes: null, truncated: false, sections: [], ...(flags.boot ? { text: '' } : {}) };
-  const restoreProjection = resolveRestore({ workspace: ws, sessionId: flags.session ?? null });
-  let pluginsProjection;
-  try {
-    pluginsProjection = projectUiPlugins({ workspace: ws, rsiHome: cfgStatus.rsiHome ?? rsiHomeForRead(flags), installRoot: INSTALL_ROOT, events: info.events });
-  } catch {
-    pluginsProjection = { ui: { active: null, previousStable: null, builtin: { name: 'tui', version: '1.0.0' }, fallbackChain: [], quarantined: [], registry: { revision: 0, sha256: null } }, list: [] };
-  }
-  let uiHost = null;
-  try {
-    const hostStateFile = path.join(dataDir, 'ui', 'host-state.json');
-    const hostStat = fs.lstatSync(hostStateFile);
-    if (hostStat.isFile() && !hostStat.isSymbolicLink() && hostStat.size <= 8192) {
-      const parsed = JSON.parse(fs.readFileSync(hostStateFile, 'utf8'));
-      if (parsed && parsed.schema === 'rsi.ui-host/1') uiHost = parsed;
-    }
-  } catch {
-    uiHost = null;
-  }
-  const runEventSlice = st.lastRun ? info.events.filter((e) => e.runId === st.lastRun.runId) : [];
-  const runWallCandidates = runEventSlice.filter((e) => e.type === 'ledger.checkpoint' && Number.isFinite(e.data?.activeWallMs)).map((e) => e.data.activeWallMs);
-  const liveRunWall =
-    st.lastRun && (st.lastRun.status === 'open' || st.lastRun.status === 'running') && st.lastRun.startedAt && Number.isFinite(Date.parse(st.lastRun.startedAt))
-      ? Math.max(0, Date.now() - Date.parse(st.lastRun.startedAt))
-      : 0;
-  const budgetProjection = st.lastRun?.budget
-    ? {
-        ...st.lastRun.budget,
-        used: {
-          turns: runEventSlice.filter((e) => e.type === 'turn.started').length,
-          actions: runEventSlice.filter((e) => e.type === 'action.registered').length,
-          wallClockMs: Math.max(
-            Number.isFinite(st.lastRun.activeWallMs) ? st.lastRun.activeWallMs : runWallCandidates.length ? runWallCandidates[runWallCandidates.length - 1] : 0,
-            liveRunWall,
-          ),
-          tokens: ledgerUsageTokens(runEventSlice),
-        },
-      }
-    : null;
-  const forkRecordsForStatus = projectForks(info.events);
-  const forksForStatus = forkRecordsForStatus.map((f) => ({
-    forkId: f.forkId,
-    status: f.state,
-    mission: f.mission,
-    depth: f.depth,
-    baseline: Boolean(f.createdData?.baseline),
-    purpose: f.createdData?.purpose ?? null,
-    budget: effectiveBudgetForRecord(f) ?? null,
-    recoverable: f.recoverable,
-    resumeCount: f.resumeCount,
-    lastResumeId: f.lastResumeId,
-    lastResumeReason: f.lastResumeReason,
-    childRunId: f.resumed.at(-1)?.data?.resumedByRunId ?? f.started?.data?.child?.runId ?? null,
-    childHead: f.completed?.data?.childHead ?? f.cancelled?.data?.childHead ?? null,
-    ...(f.archived ? { archived: true } : {}),
-  }));
-  const mergeMapForStatus = new Map();
-  for (const e of info.events) {
-    if (!['merge.proposed', 'merge.adopted', 'merge.rejected'].includes(e.type)) continue;
-    const mid = e.data?.mergeId;
-    if (typeof mid !== 'string') continue;
-    if (!mergeMapForStatus.has(mid)) mergeMapForStatus.set(mid, { mergeId: mid, forkId: e.data?.forkId ?? null, status: 'open', target: null, reason: null });
-    const cur = mergeMapForStatus.get(mid);
-    if (e.type === 'merge.proposed') cur.target = e.data?.target ?? null;
-    else if (e.type === 'merge.adopted') cur.status = 'adopted';
-    else {
-      cur.status = 'rejected';
-      cur.reason = e.data?.reason ?? null;
-    }
-  }
-  const mergeProposalsForStatus = [...mergeMapForStatus.values()];
-  const payload = {
-    schema: 'rsi.status/1',
+  // 载荷构建抽到共享只读投影（src/cli/readonly-status.mjs）；CLI 与 UI 插件同一语义。
+  const detail = {};
+  const payload = await buildStatusPayload({
     workspace: ws,
-    exists: info.exists,
-    ledger: {
-      file: info.filePath,
-      events: info.events.length,
-      head: info.head,
-      ledgerId: info.ledgerId,
-      ledgerPrefix: info.ledgerPrefix,
-      workspaceId: info.workspaceId,
-      chainOk: info.errors.length === 0 && info.droppedBytes === 0,
-      errors: info.errors,
-      tailDroppedBytes: info.droppedBytes,
-      tailReason: info.tailReason,
-    },
-    sessions: projectSessions(info.events).sessions.map((s) => ({
-      sessionId: s.sessionId,
-      goal: s.goal,
-      createdAt: s.createdAt,
-      createdBy: s.createdBy,
-      ...(s.originFork ? { originFork: s.originFork } : {}),
-      lastRunId: s.lastRunId,
-      lastRunStatus: s.lastRunStatus,
-      paused: s.paused,
-      closed: s.closed,
-      ...(s.closedAt ? { closedAt: s.closedAt } : {}),
-    })),
-    latestSession,
-    runs: st.runs,
-    lastRun: st.lastRun,
-    retry: st.lastRun?.retry ?? null,
-    recentActions: st.actions.slice(-5),
-    unknownActions: st.unknownActions,
-    skippedActions: st.skippedActions,
-    hints: st.hints,
-    budgets: st.budgets,
-    compactions: st.compactions,
-    tools: m1a.tools,
-    toolResolve: { tools: toolResolveForStatus.tools, conflicts: toolResolveForStatus.conflicts, unavailable: toolResolveForStatus.unavailable },
-    modes: {
-      activeModes: modeState.activeModes,
-      rawModes: modeState.rawModes,
-      undefinedModes: modeState.undefinedModes,
-      retiredModes: modeState.retiredModes,
-      definitions: modeState.definitions,
-      vetoed: modeState.vetoed,
-      conflicts: toolResolveForStatus.conflicts,
-    },
-    promotions: {
-      counts: {
-        proposed: promosForStatus.filter((p) => p.state === 'proposed').length,
-        accepted: promosForStatus.filter((p) => p.state === 'accepted').length,
-        failed: promosForStatus.filter((p) => p.state === 'failed').length,
-        rejected: promosForStatus.filter((p) => p.state === 'rejected').length,
-        adopted: promosForStatus.filter((p) => p.state === 'adopted').length,
-      },
-      latest: promosForStatus.slice(-10).map((p) => ({ promotionId: p.promotionId, kind: p.kind, state: p.state, globalRef: p.globalRef })),
-      pendingReconcile: promosForStatus.filter((p) => p.state === 'proposed' || p.state === 'accepted' || p.state === 'failed').length,
-    },
-    global: {
-      status: globalLayerForStatus.status,
-      head: globalLayerForStatus.head,
-      headRef: globalLayerForStatus.headRef,
-      ...(globalLayerForStatus.pendingTail ? { pendingTail: globalLayerForStatus.pendingTail } : {}),
-    },
-    requests: {
-      pending: listPendingRequests(ws),
-      processedCount: countProcessedRequests(ws),
-    },
-    human: { pending: listPendingHuman(ws), processedCount: countProcessedHuman(ws) },
-    uiHost,
-    intents: m1a.intents,
-    claims: m1a.claims,
-    changes: m1a.changes,
-    verifications: m1a.verifications,
-    experiences: m1a.experiences,
-    prompts: {
-      active: activeAddenda.map((a) => ({ changeId: a.changeId, section: a.section, sha256: a.sha256, state: a.state, modes: a.modes })),
-      promptSetSha: computePromptSetSha({ events: info.events, ws, activeModes, basePrompt, activeAddenda }),
-      basePromptSha: sha256TagOf(basePrompt),
-    },
-    memory: memLatest
-      ? {
-          snapshotId: memLatest.data?.snapshotId ?? null,
-          files: memLatest.data?.files ?? [],
-          totalBytes: memLatest.data?.totalBytes ?? 0,
-          skipped: memLatest.data?.skipped ?? [],
-        }
-      : {
-          snapshotId: null,
-          files: memScan.files.map((f) => ({ path: f.path, sha256: f.sha256, bytes: f.bytes })),
-          totalBytes: memScan.totalBytes,
-          skipped: memScan.skipped,
-        },
-    boot: bootSummary,
-    oracles: cfg.oracles,
-    limits: cfg.limits,
-    registry: m1a.registry,
-    restore: restoreProjection,
-    plugins: { ui: pluginsProjection.ui, list: pluginsProjection.list },
-    budget: budgetProjection,
-    forks: forksForStatus,
-    mergeProposals: mergeProposalsForStatus,
-  };
-  return emitStatus(payload, info, st, ws, flags.json);
+    session: flags.session ?? null,
+    boot: Boolean(flags.boot),
+    rsiHome: flags.rsiHome,
+    configPath: flags.config,
+    env: process.env,
+    cwd: process.cwd(),
+    installRoot: INSTALL_ROOT,
+    onWarning: (w) => process.stderr.write(`配置告警[${w.code}]${w.field ? ` ${w.field}` : ''}: ${w.message}\n`),
+    detail,
+  });
+  if (flags.json) {
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    return payload.ledger.errors.length > 0 ? 1 : 0;
+  }
+  // 人类可读输出复用同一次只读扫描的 info/st（不再二次 inspectLedger，避免账本在两次读取间追加导致的显示层竞态）。
+  return emitStatus(payload, detail.info, detail.st, detail.ws ?? ws, false);
 }
 
 async function cmdVerify(args) {
@@ -1345,130 +935,6 @@ function submitHuman(ws, kind, payload, { json = false } = {}) {
   if (json) process.stdout.write(`${JSON.stringify({ commandId, kind })}\n`);
   else process.stdout.write(`${commandId}\n`);
   return 0;
-}
-
-function manifestOf(ws, name, version) {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(ws, '.rsi', 'tools', name, 'versions', version, 'manifest.json'), 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-function collectM1aStatus(ws, events) {
-  const toolsProj = projectTools(events);
-  const tools = Object.entries(toolsProj).map(([name, t]) => ({
-    name,
-    activeVersion: t.activeVersion,
-    activeState: t.activeState,
-    previousStable: t.previousStable,
-    bindings: Object.entries(t.bindings ?? {}).map(([binding, b]) => ({
-      modeBinding: binding,
-      modes: Array.isArray(b.modes) ? b.modes : [],
-      activeVersion: b.activeVersion ?? null,
-      activeState: b.activeVersion ? t.versions[b.activeVersion]?.phase ?? null : null,
-      previousStable: b.previousStable ?? null,
-    })),
-    versions: t.versionOrder.map((ver) => {
-      const v = t.versions[ver];
-      const m = manifestOf(ws, name, ver);
-      return {
-        version: ver,
-        phase: v.phase,
-        active: v.active,
-        previousStable: v.previousStable,
-        rejected: v.rejected,
-        health: v.quarantined ? 'quarantined' : v.health ?? 'ok',
-        candidateChangeId: v.candidateChangeId ?? null,
-        manifestSha256: v.manifestSha256 ?? null,
-        description: m?.description ?? null,
-        quarantined: Boolean(v.quarantined),
-        ...(v.quarantineReason ? { quarantineReason: v.quarantineReason } : {}),
-        ...(v.quarantinePhase ? { quarantinePhase: v.quarantinePhase } : {}),
-        ...(v.quarantineId ? { quarantineId: v.quarantineId } : {}),
-        ...(v.quarantineFailedEventId ? { quarantineFailedEventId: v.quarantineFailedEventId, failedEventId: v.quarantineFailedEventId } : {}),
-      };
-    }),
-  }));
-  const intents = projectIntents(events).map((i) => ({
-    intentId: i.intentId,
-    title: i.title,
-    state: i.state,
-    trigger: i.trigger,
-    candidatesUsed: i.candidatesUsed,
-    verificationsUsed: i.verificationsUsed,
-  }));
-  const claims = projectClaims(events, { ws }).map((c) => ({
-    claimId: c.claimId,
-    text: c.text,
-    state: c.state,
-    evidenceIds: c.evidenceIds,
-  }));
-  const changes = projectChanges(events).map((c) => ({
-    changeId: c.changeId,
-    intentId: c.intentId,
-    verificationId: c.verificationId,
-    tool: c.tool,
-    version: c.version,
-    state: c.state,
-  }));
-  const verifications = projectVerifications(events).map((v) => ({
-    verificationId: v.verificationId,
-    changeId: v.changeId,
-    mode: v.mode,
-    ...(v.verdict ? { verdict: v.verdict } : {}),
-    ...(v.reason ? { reason: v.reason } : {}),
-  }));
-  const expState = projectExperienceState(events, { ws });
-  const experiences = expState.experiences.map((e) => ({
-    experienceId: e.experienceId,
-    title: e.title,
-    kind: e.kind,
-    evidenceIds: e.evidenceIds,
-    valid: e.evidenceValid,
-    state: e.state,
-    inject: e.inject,
-    modes: e.modes,
-    evidenceValid: e.evidenceValid,
-    conflict: e.conflict,
-    layer: e.layer,
-  }));
-  const swaps = events.filter((e) => e.type === 'tool.registry.swapped');
-  const lastSwap = swaps.length ? swaps[swaps.length - 1] : null;
-  const qev = quarantineFromEvents(events);
-  const quarantined = {};
-  for (const [name, vers] of Object.entries(qev)) {
-    quarantined[name] = Object.entries(vers)
-      .map(([version, info]) => ({
-        version,
-        reason: info.reason ?? null,
-        phase: info.phase ?? null,
-        quarantineId: info.quarantineId ?? null,
-        failedEventId: info.failedEventId ?? null,
-      }))
-      .sort((a, b) => (a.version < b.version ? -1 : a.version > b.version ? 1 : 0));
-  }
-  const registry = {
-    revision: lastSwap?.data?.registryRevision ?? 0,
-    sha256: lastSwap?.data?.registrySha256 ?? null,
-    rebuiltFromSeq: lastSwap?.data?.rebuiltFromSeq ?? null,
-    lastKnownGood: lastSwap?.data?.lastKnownGood ?? {},
-    entries: lastSwap?.data?.entries ?? {},
-    quarantined,
-  };
-  return { tools, intents, claims, changes, verifications, experiences, registry };
-}
-
-function m1aConfigForStatus() {
-  try {
-    const { config } = loadM1aConfig({ env: process.env, installRoot: INSTALL_ROOT });
-    const { oracles, ...limits } = config.eval;
-    return { oracles: { configured: oracles.map((o) => ({ suiteId: o.suiteId })) }, limits };
-  } catch (err) {
-    const { oracles: _o, ...limits } = normalizeM1aConfig({}).eval;
-    void _o;
-    return { oracles: { configured: [], error: err.message }, limits };
-  }
 }
 
 function cmdTool(args) {
@@ -1737,10 +1203,6 @@ function cmdClaim(args) {
     return 0;
   }
   throw new UsageError(`未知 claim 子命令：${JSON.stringify(sub)}`);
-}
-
-function rsiHomeForRead(flags) {
-  return flags.rsiHome ?? process.env.RSI_HOME ?? path.join(os.homedir(), '.rsi');
 }
 
 function loadGlobalForRead(flags) {
@@ -2458,7 +1920,7 @@ async function cmdBoot(args) {
     return 0;
   }
   const cfg = await loadConfig(flags);
-  const basePrompt = readBasePromptCli();
+  const basePrompt = readBasePromptCli(INSTALL_ROOT);
   let globalLayer;
   try {
     globalLayer = loadGlobalLayer({ rsiHome: cfg.rsiHome, config: cfg, readOnly: true });
@@ -2585,7 +2047,7 @@ async function cmdPrompt(args) {
     if (flags._.length > 0) throw new UsageError('prompt list 不接受位置参数');
     const ws = cliWorkspace(flags);
     const info = readInfoStrict(ws);
-    const basePrompt = readBasePromptCli();
+    const basePrompt = readBasePromptCli(INSTALL_ROOT);
     let cfgList;
     try {
       cfgList = await loadConfig(flags);
@@ -3362,55 +2824,26 @@ async function cmdEvents(args) {
   }
   if (flags._.length > 0) throw new UsageError(`events 不接受位置参数：${flags._.join(' ')}`);
   const ws = path.resolve(flags.workspace ?? process.cwd());
-  const dataDir = path.join(ws, '.rsi');
-  const info = inspectLedger({ dir: dataDir });
   const afterSeq = flags.afterSeq !== undefined ? parseNonNegInt(flags.afterSeq, '--after-seq') : null;
   if (flags.limit !== undefined && parsePositiveInt(flags.limit, '--limit') > 2000) throw new UsageError('--limit 上限为 2000');
   const limit = flags.limit !== undefined ? parsePositiveInt(flags.limit, '--limit') : 500;
   const tail = flags.tail !== undefined ? parsePositiveInt(flags.tail, '--tail') : null;
-  const types = typeof flags.types === 'string' ? new Set(flags.types.split(',').map((s) => s.trim()).filter(Boolean)) : null;
-  const baseJson = {
-    schema: 'rsi.events/1',
-    workspace: ws,
-    exists: info.exists,
-    ledgerId: info.ledgerId,
-    afterSeq: afterSeq ?? 0,
-    events: [],
-    nextAfterSeq: afterSeq ?? 0,
-    more: false,
-    partialTail: info.droppedBytes > 0,
-    head: info.head ? { seq: info.head.seq, hash: info.head.hash } : null,
-  };
-  if (info.errors.length > 0) {
-    if (flags.json) process.stdout.write(`${JSON.stringify({ ...baseJson, error: info.errors[0] }, null, 2)}\n`);
-    else process.stderr.write(`账本损坏：${info.errors[0]}\n`);
-    return 1;
-  }
-  if (!info.exists) {
-    if (flags.json) process.stdout.write(`${JSON.stringify(baseJson, null, 2)}\n`);
-    else process.stdout.write('尚无账本\n');
-    return 0;
-  }
-  let events = info.events;
-  if (afterSeq !== null) events = events.filter((e) => e.seq > afterSeq);
-  if (types) events = events.filter((e) => types.has(e.type));
-  if (flags.run) events = events.filter((e) => e.runId === flags.run);
-  if (flags.session) events = events.filter((e) => e.sessionId === flags.session);
-  let more = false;
-  if (tail !== null) {
-    more = events.length > tail;
-    events = events.slice(-tail);
-  } else if (events.length > limit) {
-    more = true;
-    events = events.slice(0, limit);
-  }
-  events = [...events].sort((a, b) => a.seq - b.seq);
-  const out = { ...baseJson, events, nextAfterSeq: events.length > 0 ? events[events.length - 1].seq : afterSeq ?? 0, more };
+  const types = typeof flags.types === 'string' ? flags.types.split(',').map((s) => s.trim()).filter(Boolean) : null;
+  // 载荷构建抽到共享只读投影（src/cli/readonly-events.mjs）。
+  const { payload, exitCode } = buildEventsPayload({ workspace: ws, afterSeq, limit, tail, types, run: flags.run ?? null, session: flags.session ?? null });
   if (flags.json) {
-    process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    return exitCode;
+  }
+  if (payload.error) {
+    process.stderr.write(`账本损坏：${payload.error}\n`);
+    return exitCode;
+  }
+  if (!payload.exists) {
+    process.stdout.write('尚无账本\n');
     return 0;
   }
-  for (const ev of events) {
+  for (const ev of payload.events) {
     const brief = eventBrief(ev);
     process.stdout.write(`${ev.seq} ${ev.type} ${ev.ts}${brief ? ` ${brief}` : ''}\n`);
   }
@@ -3431,6 +2864,11 @@ export async function main(argv = process.argv.slice(2)) {
     // 帮助拦截放在 dispatch 之前：`rsi <子命令...> -h|--help` 与 `rsi help <子命令...>` 统一走同一份
     // 只读帮助注册表；不触发配置加载、连接测试、锁或任何账本/请求副作用。
     if (cmd === 'help') {
+      // 完整内部命令索引（含内部/维护/自动改进命令）；默认人类简明帮助见上方 USAGE。
+      if (rest[0] === '--all' || rest[0] === 'all') {
+        process.stdout.write(FULL_USAGE);
+        return 0;
+      }
       const text = resolveHelpByPath(argv.slice(1));
       process.stdout.write(text ?? USAGE);
       return 0;

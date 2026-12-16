@@ -22,6 +22,12 @@ import { startTuiHost } from './tui-host.mjs';
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const INSTALL_ROOT = path.resolve(THIS_DIR, '..', '..');
 const RSI_PATH = path.join(THIS_DIR, 'rsi.mjs');
+const READ_API_PATH = path.join(THIS_DIR, 'read-api.mjs');
+
+/** 公共只读信息 API 的稳定入口（注入给所有 UI 插件为 RSI_READ_API）。 */
+function readonlyApiPath() {
+  return READ_API_PATH;
+}
 
 export class TuiUsageError extends Error {
   constructor(message, code = 2) {
@@ -89,12 +95,16 @@ Ctrl-C 运行中停止当前 run（不退出 TUI），空闲有输入清空、�
 }
 
 function uiEnv({ workspace, rsiHome, color, pluginConfig, flags, env }) {
-  const allow = ['PATH', 'SystemRoot', 'SystemDrive', 'COMSPEC', 'PATHEXT', 'TERM', 'COLORTERM', 'NO_COLOR', 'LANG', 'LC_ALL', 'TZ', 'TEMP', 'TMP'];
+  // RSI_UI_DIRECT_READ=0 是面向 UI 插件的显式兼容开关：必须随白名单转发到插件进程（spawnUi 用 env 整体替换，不继承 process.env）。
+  const allow = ['PATH', 'SystemRoot', 'SystemDrive', 'COMSPEC', 'PATHEXT', 'TERM', 'COLORTERM', 'NO_COLOR', 'LANG', 'LC_ALL', 'TZ', 'TEMP', 'TMP', 'RSI_UI_DIRECT_READ'];
   const out = {};
   for (const k of allow) if (env[k] !== undefined) out[k] = env[k];
   out.RSI_WORKSPACE = workspace;
   out.RSI_HOME = rsiHome;
   out.RSI_CLI = RSI_PATH;
+  // 公共只读信息 API（同一入口对所有 UI 插件开放，内置/外部无差别）：插件进程内直接调用，无需 spawn CLI。
+  out.RSI_READ_API = readonlyApiPath();
+  out.RSI_READ_API_VERSION = '1';
   out.RSI_UI_PROTOCOL = '1';
   out.RSI_UI_COLOR = color;
   if (flags.config) out.RSI_CONFIG = flags.config;

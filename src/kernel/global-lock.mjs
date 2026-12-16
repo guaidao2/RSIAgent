@@ -143,17 +143,43 @@ function lockDirAgeMs(lockDir, nowMs) {
   }
 }
 
+const RENAME_RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EEXIST', 'ENOTEMPTY']);
+
 function writeOwnerAtomic(lockDir, owner) {
   const file = path.join(lockDir, 'owner.json');
-  const tmp = path.join(lockDir, `.owner.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`);
-  const fd = fs.openSync(tmp, 'w');
-  try {
-    fs.writeFileSync(fd, `${JSON.stringify(owner)}\n`, 'utf8');
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const tmp = path.join(lockDir, `.owner.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`);
+    try {
+      const fd = fs.openSync(tmp, 'w');
+      try {
+        fs.writeFileSync(fd, `${JSON.stringify(owner)}\n`, 'utf8');
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(tmp, file);
+      return;
+    } catch (err) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {
+        /* ignore */
+      }
+      if (!RENAME_RETRY_CODES.has(err?.code) || attempt === 39) throw err;
+      // Windows：另一个写者正在读 owner.json 时，替换重命名可能短暂失败。
+      sleepSync(Math.min(25, 3 + attempt * 2));
+    }
   }
-  fs.renameSync(tmp, file);
+  throw new Error('writeOwnerAtomic 重试耗尽');
+}
+
+function readOwnerStable(lockDir) {
+  let cur = readOwner(lockDir);
+  for (let attempt = 0; !cur && attempt < 8; attempt += 1) {
+    sleepSync(2 + attempt);
+    cur = readOwner(lockDir);
+  }
+  return cur;
 }
 
 /**
@@ -191,7 +217,7 @@ export function acquireGlobalLock({
       owner,
       renew(ms = leaseMs) {
         if (released || lost) return false;
-        const cur = readOwner(lockDir);
+        const cur = readOwnerStable(lockDir);
         if (!cur || cur.token !== token) {
           lost = true;
           return false;
@@ -214,7 +240,7 @@ export function acquireGlobalLock({
       },
       updateOwner(patch = {}) {
         if (released || lost) return false;
-        const cur = readOwner(lockDir);
+        const cur = readOwnerStable(lockDir);
         if (!cur || cur.token !== token) {
           lost = true;
           return false;
@@ -231,7 +257,7 @@ export function acquireGlobalLock({
       },
       stillOwned() {
         if (released || lost) return false;
-        const cur = readOwner(lockDir);
+        const cur = readOwnerStable(lockDir);
         if (!cur || cur.token !== token) {
           lost = true;
           return false;
@@ -325,7 +351,7 @@ export function acquireGlobalLock({
       throw err;
     }
 
-    const observed = readOwner(lockDir);
+    const observed = readOwnerStable(lockDir);
     const t = now();
     let canSteal = false;
     let stealReason = '';

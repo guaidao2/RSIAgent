@@ -1,11 +1,11 @@
 name: Release
 
 # 打 tag vX.Y.Z 触发：双平台双 Node 版本测试 + npm pack/安装冒烟，全部通过后发布。
-# 认证两种方式（二选一）：
-#   1) 推荐：npm Trusted Publishing（OIDC）。在 npmjs.com 该包设置里添加 GitHub Actions
-#      trusted publisher：owner=guaidao2、repo=RSIAgent、workflow=release.yml；无需 secret。
-#   2) 回退：在仓库 secrets 里配置 NPM_TOKEN（granular token，仅该包 publish 权限）。
-# 不要把 token 写进日志或仓库；本 workflow 不打印 NODE_AUTH_TOKEN。
+# 发布使用 npm Trusted Publishing（OIDC only），不使用 NPM_TOKEN：
+#   在 npmjs.com 该包设置里添加 GitHub Actions trusted publisher：
+#   owner=guaidao2、repo=RSIAgent、workflow=release.yml；无需 secrets。
+#   需要仓库 Settings → Variables 设置 NPM_PUBLISH_ENABLED=true。
+# 不要把 token 写进日志或仓库；本 workflow 不读取或打印 npm token。
 on:
   push:
     tags: ['v*']
@@ -50,9 +50,10 @@ jobs:
 
   publish:
     needs: test
-    # 第一阶段先发 GitHub、暂不发 npm（npm 账号未就绪）。npm 上架准备完成后：
-    # 在仓库 Settings → Variables 设置 NPM_PUBLISH_ENABLED=true，并配置 NPM_TOKEN
-    # 或 npm Trusted Publishing，然后发布下一个 tag 即可自动 npm publish。
+    # 仅在 NPM_PUBLISH_ENABLED=true 时运行；发布使用 npm Trusted Publishing（OIDC only）。
+    # setup-node 不传 registry-url：避免生成 `_authToken=${NODE_AUTH_TOKEN}` 占位的 .npmrc；
+    # npm 默认 registry 即 registry.npmjs.org，认证由 npm 11.6.1 的 Trusted Publishing/OIDC 完成，
+    # 不配置 NPM_TOKEN secret，也不回退到其他 token。
     if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -62,7 +63,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.24.0'
-          registry-url: 'https://registry.npmjs.org'
 
       # Trusted Publishing 需要 npm >= 11.5.1；显式固定到已验证版本，避免 runner 自带旧 npm。
       - name: Install npm with Trusted Publishing support
@@ -73,10 +73,4 @@ jobs:
           node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const want='v'+p.version;if(process.env.GITHUB_REF_NAME!==want){console.error('tag '+process.env.GITHUB_REF_NAME+' != '+want);process.exit(1);}console.log('tag matches '+want);"
 
       - name: Publish to npm
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NPM_TOKEN" ]; then
-            export NODE_AUTH_TOKEN="$NPM_TOKEN"
-          fi
-          npm publish --provenance --access public
+        run: npm publish --provenance --access public

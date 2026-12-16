@@ -1359,11 +1359,11 @@ add('submit intent', { usage: 'rsi submit intent --title <t> ...', summary: '等
 add('submit experience', { usage: 'rsi submit experience --title <t> ...', summary: '等价于 rsi experience submit。', aliasOf: 'experience submit' });
 
 add('help', {
-  usage: 'rsi help [<子命令> ...]',
-  summary: '显示子命令帮助；等价于 rsi <子命令...> -h|--help。无参数时显示顶层帮助。',
-  args: [['[<子命令> ...]', '如 tool list、fork merge propose、config set；未识别时回退顶层帮助']],
+  usage: ['rsi help [<子命令> ...]', 'rsi help --all'],
+  summary: '显示子命令帮助；等价于 rsi <子命令...> -h|--help。无参数时显示人类简明帮助；--all（或 all）显示完整内部命令索引。',
+  args: [['[<子命令> ...]', '如 tool list、fork merge propose、config set；未识别时回退简明帮助'], ['--all, all', '输出完整命令索引（含内部/维护/自动改进命令）']],
   options: [HELP_OPT],
-  notes: ['帮助输出只写 stdout，退出码 0；不写账本、human/request，不加载配置或做连接测试。'],
+  notes: ['帮助输出只写 stdout，退出码 0；不写账本、human/request，不加载配置或做连接测试。', '默认 rsi -h/--help 为人类简明帮助；全部命令请用 rsi help --all。'],
   exitCodes: '0（帮助总是成功）；未知顶层命令仍按原行为退出 2。',
 });
 

@@ -1,7 +1,7 @@
 // 纯渲染器（M1e TUI）：按键/数据/刷新与绘制分离；所有边框/截断/颜色集中在这里。
 // 输出行均为 LF、行尾无空格、显示宽度 ≤ width；snapshot/--color never 时无任何 ANSI。
 import { createTheme } from './theme.mjs';
-import { padToWidth, truncateToWidth, stringWidth, wrapToWidth, sanitizeText } from './width.mjs';
+import { padToWidth, truncateToWidth, truncateAnsiToWidth, stringWidth, wrapToWidth, sanitizeText } from './width.mjs';
 import { formatBudgetLine, formatDuration } from './views.mjs';
 
 const TABS = [
@@ -784,6 +784,8 @@ function buildFrame(model, opts = {}) {
   let bodyTitle = '';
   let rawLines = [];
   let rawHits = [];
+  // 仅空态欢迎框是内部已着色行（box() 产出 SGR）；会话流/面板内容是可含账本/模型文本的普通行，必须继续走 sanitize。
+  let rawTrustedAnsi = false;
   if (model.overlay) {
     const spec = overlaySpec(model, width);
     bodyTitle = spec.title;
@@ -818,6 +820,7 @@ function buildFrame(model, opts = {}) {
     const r0 = model.restore;
     const noSession = !r0 || !r0.mode || r0.mode === 'none';
     const isEmpty = noSession && !model.run && (model.actions ?? []).length === 0 && !model.pendingSessionNew && !model.configError && !model.ui?.fallbackFrom;
+    rawTrustedAnsi = isEmpty;
     rawLines = isEmpty ? welcomeBoxLines(model, width, theme) : sessionFlowLines(model, width);
     rawHits = rawLines.map(() => []);
   }
@@ -828,13 +831,15 @@ function buildFrame(model, opts = {}) {
   const start = Math.max(0, end - maxContent);
   const visible = rawLines.slice(start, end);
 
+  // 已着色行按可见宽度截断并保留 SGR（不能 sanitizeText，否则 ESC 被删会留下字面量 `[38;2;…m`）。
+  const fitBodyLine = (l) => (rawTrustedAnsi ? truncateAnsiToWidth(l, width) : truncateToWidth(l, width));
   let bodyLines = [];
   if (bodyKind === 'flow') {
-    bodyLines = visible.map((l) => truncateToWidth(l, width));
+    bodyLines = visible.map(fitBodyLine);
   } else if (bodyAvail >= 3) {
     bodyLines = box({ title: bodyTitle, lines: visible, width, theme, unicode: true });
   } else {
-    bodyLines = visible.slice(0, bodyAvail).map((l) => truncateToWidth(l, width));
+    bodyLines = visible.slice(0, bodyAvail).map(fitBodyLine);
   }
   const gap = Math.max(0, bodyAvail - bodyLines.length);
 
@@ -880,7 +885,8 @@ function buildFrame(model, opts = {}) {
   if (scrollIndicator && lines.length > 0) {
     // 滚动时在底部提示行后面追加（不占额外行，仅当空间允许时改写最后一行）
     const last = lines[lines.length - 1];
-    lines[lines.length - 1] = truncateToWidth(`${last} ${scrollIndicator}`, width);
+    // 最后一行可能是已着色的输入框底边（如 overlay 无 hint 时），保留其 SGR；普通文本结果与 truncateToWidth 一致。
+    lines[lines.length - 1] = truncateAnsiToWidth(`${last} ${scrollIndicator}`, width);
   }
   return { lines, cursor, scroll: { fromBottom: scroll, max: maxScroll }, hits };
 }

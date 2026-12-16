@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// 内置 TUI 插件入口（M1e）。独立进程；只读接口 + 写 .rsi/human/；不 import 内核/配置模块。
+// 内置 TUI 插件入口（M1e）。独立进程（与外部 UI 插件同一地位，无内置特权）：
+// 只读数据首选举公共只读信息 API（RSI_READ_API 注入的 src/cli/read-api.mjs，进程内直读，无 CLI 子进程），
+// API 不可用时回退 spawn CLI；写操作仅 .rsi/human/ 队列与用户确认后的 config CLI。
 // 启动参数: --workspace <abs> --color auto|never|always [--snapshot --width N --height N --now ISO --after-seq N] [--session <id>] [--new]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +10,7 @@ import { createController } from './controller.mjs';
 import { renderFrame, renderFrameWithCursor, frameSequence, finishSequence } from './render.mjs';
 import { createTheme } from './theme.mjs';
 import { deriveModel } from './views.mjs';
-import { fetchSnapshotData, fetchDataAsync, cliPath, writeFd3, startHeartbeat } from './supervisor-client.mjs';
+import { createTuiDataReader, cliPath, writeFd3, startHeartbeat } from './supervisor-client.mjs';
 import { MOUSE_ENABLE, MOUSE_DISABLE } from './mouse.mjs';
 import { normalizeKey } from './keys.mjs';
 import { createInputDriver } from './input-driver.mjs';
@@ -98,7 +100,8 @@ async function runSnapshot(args) {
   const height = intOr(args.height, 40);
   const eventWindow = envInt('RSI_EVENT_WINDOW', 500);
   const actionWindow = envInt('RSI_ACTION_WINDOW', 200);
-  const data = fetchSnapshotData({ workspace, sessionId: args.session ?? null, eventWindow, env: process.env, afterSeq: args.afterSeq ?? null });
+  const reader = await createTuiDataReader(process.env);
+  const data = await reader.fetchSnapshotData({ workspace, sessionId: args.session ?? null, eventWindow, env: process.env, afterSeq: args.afterSeq ?? null });
   if (data.error) {
     process.stderr.write(`TUI 读取失败：${data.error}\n`);
     return 1;
@@ -167,8 +170,9 @@ async function runInteractive(args) {
     onConfig: (req) => runConfigSet(req.patch, { dryRun: req.dryRun, testConnection: req.testConnection, env: process.env }),
     onExit: () => {},
   });
-  // 首帧（同步）。
-  const initial = fetchSnapshotData({ workspace, sessionId: args.session ?? null, eventWindow, env: process.env });
+  // 首帧：公共只读 API 进程内直读（API 不可用时 read reader 已回退 CLI）。
+  const reader = await createTuiDataReader(process.env);
+  const initial = await reader.fetchSnapshotData({ workspace, sessionId: args.session ?? null, eventWindow, env: process.env });
   if (initial.error) {
     process.stdout.write(`TUI 读取失败：${initial.error}\n`);
     return 1;
@@ -234,7 +238,7 @@ async function runInteractive(args) {
     inFlight = true;
     try {
       // 初始取 --tail；之后按 afterSeq 增量拉取并合并（窗口有界由 observeData 截断，C2）。
-      const data = await fetchDataAsync({
+      const data = await reader.fetchDataAsync({
         workspace,
         sessionId: controller.state.sessionId ?? args.session ?? null,
         eventWindow,

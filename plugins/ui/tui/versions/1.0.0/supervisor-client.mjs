@@ -1,11 +1,12 @@
-// TUI ↔ 内核只读接口桥（M1e）：只通过 RSI_CLI 子进程调用 rsi status/events/config（只读），
+// TUI ↔ 内核只读接口桥（M1e）：首选举公共只读信息 API（RSI_READ_API 注入的 src/cli/read-api.mjs），
+// 在自己进程内直接读取 status/events/config 的只读投影；API 不可用时回退到 RSI_CLI 子进程读同一组只读命令。
 // 人类命令只写 <workspace>/.rsi/human/<commandId>.json（tmp+fsync+rename）；不打开账本、不写其它 .rsi 路径。
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const execFileAsync = promisify(execFile);
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -113,6 +114,63 @@ export async function fetchDataAsync({ workspace, sessionId = null, eventWindow 
     nextAfterSeq: ev?.nextAfterSeq ?? null,
     config: cfgRes ? parseJson(cfgRes.stdout) : null,
     statusExit: stRes.status,
+  };
+}
+
+/**
+ * 公共只读信息 API 入口（所有 UI 插件统一）：由 `rsi tui` 启动器注入 RSI_READ_API；
+ * 未注入时按文档化的稳定位置 <RSI_CLI 所在目录>/read-api.mjs 回退解析（不依赖内置插件的私有相对路径）。
+ */
+export function readApiPath(env = process.env) {
+  const injected = env.RSI_READ_API && String(env.RSI_READ_API).trim() !== '' ? String(env.RSI_READ_API) : '';
+  if (injected) return injected;
+  return path.join(path.dirname(cliPath(env)), 'read-api.mjs');
+}
+
+/** 加载公共只读 API；不可用（缺失/版本不符/加载失败/显式禁用）返回 null，由调用方回退 CLI。 */
+export async function loadReadApi(env = process.env) {
+  if (env.RSI_UI_DIRECT_READ === '0') return null;
+  try {
+    // 版本协商：启动器声明的版本（RSI_READ_API_VERSION，缺省 '1'）与入口自报的 READ_API_VERSION 必须都是本插件支持的 '1'；
+    // 任一不符都视为不可用并回退 CLI spawn（不尝试猜测不兼容的 API 形状）。
+    const declared = env.RSI_READ_API_VERSION === undefined || String(env.RSI_READ_API_VERSION).trim() === '' ? '1' : String(env.RSI_READ_API_VERSION).trim();
+    if (declared !== '1') return null;
+    const entry = readApiPath(env);
+    if (!fs.existsSync(entry)) return null;
+    const mod = await import(pathToFileURL(entry).href);
+    if (!mod || typeof mod.readSnapshot !== 'function') return null;
+    if (String(mod.READ_API_VERSION ?? '') !== '1') return null;
+    return mod;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 交互数据读取器：
+ *  - direct：公共只读 API 进程内直读（0 个 CLI 子进程；内置 TUI 与外部插件走同一 API）；
+ *  - cli：API 不可用时的兼容回退（旧行为：spawn `rsi status/events/config show`）。
+ */
+export async function createTuiDataReader(env = process.env) {
+  const api = await loadReadApi(env);
+  if (api) {
+    const read = async (args = {}) => {
+      const { workspace, sessionId = null, eventWindow = 500, afterSeq = null } = args;
+      return await api.readSnapshot({
+        workspace,
+        sessionId,
+        eventWindow,
+        afterSeq,
+        env,
+        cwd: process.cwd(),
+      });
+    };
+    return { mode: 'direct', fetchSnapshotData: read, fetchDataAsync: read };
+  }
+  return {
+    mode: 'cli',
+    fetchSnapshotData: (args = {}) => fetchSnapshotData({ ...args, env }),
+    fetchDataAsync: (args = {}) => fetchDataAsync({ ...args, env }),
   };
 }
 

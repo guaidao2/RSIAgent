@@ -1,14 +1,14 @@
 {
   "schema": "rsi.kernel.manifest/1",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "files": [
     {
       "path": "prompts/base.md",
-      "sha256": "sha256:3c8373da7fd231d33ec304e82f3567fcc6aded9c6474ab4c1730814cc6d568c8"
+      "sha256": "sha256:1d34f251fa7d4c1a3e7983d083c3a1f2554f02284bb4a54625c56090dcdb58c6"
     },
     {
       "path": "src/cli/config-cli.mjs",
-      "sha256": "sha256:7242cd848b05413ebe29c19f06e0e48c2a8d01e4963fd8f2563445033f3a8850"
+      "sha256": "sha256:143a774060e6d5c4bb904970d595cbf509050b6596b8145d757f54b4897d9d46"
     },
     {
       "path": "src/cli/fork.mjs",
@@ -16,15 +16,31 @@
     },
     {
       "path": "src/cli/help.mjs",
-      "sha256": "sha256:68ec5a0a03efa4ced9d7f5b9c2137fd587a91670258ad322ab659eafdd1b2d96"
+      "sha256": "sha256:e1d29c13ff9b39bd1c69ca525868853ee4c8820b19cea162d7b0e0c8ec98f4a0"
     },
     {
       "path": "src/cli/plugin-cli.mjs",
       "sha256": "sha256:c54a6ae2b707766f8aa65d6fb8fb5c7ac465cac94168b794284ba0d3785d4ca2"
     },
     {
+      "path": "src/cli/read-api.mjs",
+      "sha256": "sha256:46e3ae9df95c5f5ef8ccc664952b222f312e3a41a86e3f45295cedd98d7c8877"
+    },
+    {
+      "path": "src/cli/readonly-config.mjs",
+      "sha256": "sha256:3f8297ce738fed8ff6960a3cf68449e5255eb8001d177ce7d58ff6bf2a91eef9"
+    },
+    {
+      "path": "src/cli/readonly-events.mjs",
+      "sha256": "sha256:a47beaf55bca4b0c248ce28a8a40def3e5fac98975e8209c86612f3ab373750d"
+    },
+    {
+      "path": "src/cli/readonly-status.mjs",
+      "sha256": "sha256:a370f10cd558332a9f988e3a8bc98d01c61b367f6e6513f81e65d3b9172028e0"
+    },
+    {
       "path": "src/cli/rsi.mjs",
-      "sha256": "sha256:8554aa858f9ed531304c531070a7a1a1f9edc99c8df832f645d96c025de7f876"
+      "sha256": "sha256:43221c67cd83af5d277cbe7d9bf73e76901bf9dbad16f6882fd90a55a5d7a66a"
     },
     {
       "path": "src/cli/setup.mjs",
@@ -40,7 +56,7 @@
     },
     {
       "path": "src/cli/tui.mjs",
-      "sha256": "sha256:6676f10258a37aa9feb091c5b4cedda159d0fc5fe9084ea962d3f4de391aefce"
+      "sha256": "sha256:4f7ea9a8980e51963baf88deddeef0f257ff22c69cadf711513f1533e3fb4453"
     },
     {
       "path": "src/kernel/bash.mjs",
@@ -92,7 +108,7 @@
     },
     {
       "path": "src/kernel/global-lock.mjs",
-      "sha256": "sha256:22368f693433ca732c5bdcdc8fdc5dfd3fc6a017880112a8321349b2a75efb10"
+      "sha256": "sha256:4ef4f48bce9e32f2f4d3733be15260d7ad9474f68ebdbcb122c8491d0f41a78e"
     },
     {
       "path": "src/kernel/global.mjs",
@@ -191,5 +207,5 @@
       "sha256": "sha256:b9a41ae837663da2f19493d7eafb6eb98074c904e852b4846470b7fd80c91b66"
     }
   ],
-  "manifestSha": "sha256:24708119cec7fae9c3822ff6a4436c922b10ef30346238958c370b406a422116"
+  "manifestSha": "sha256:72a9412fa6b2b0cb603ada21d50ae095ab707b2e1c7dd6f2f0fced3c9a59504e"
 }

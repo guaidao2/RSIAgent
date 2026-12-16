@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadConfigLayers, applyConfigPatch, maskConfig, ConfigError } from '../kernel/config.mjs';
+import { buildConfigShowProjection, CONFIG_SHOW_SCHEMA } from './readonly-config.mjs';
 
-const SCHEMA = 'rsi.config/1';
+const SCHEMA = CONFIG_SHOW_SCHEMA;
 const MAX_STDIN_JSON_BYTES = 256 * 1024;
 
 function isPlainObject(v) {
@@ -120,27 +121,21 @@ async function cmdShow(rest, deps) {
   if (flags.help) return printText(configUsage());
   if (flags._.length > 0) throw new ConfigCliUsageError(`config show 不接受位置参数：${flags._.join(' ')}`);
   const env = deps.env ?? process.env;
-  const res = await loadConfigLayers({ cwd: process.cwd(), rsiHome: flags.rsiHome, configPath: flags.config, env, flags: {}, installRoot: deps.installRoot ?? null });
-  const masked = maskConfig({ ...res.config, model: { ...(res.config.model ?? {}), ...(res.secret.mode === 'inline' ? { apiKey: '***' } : {}) } }, { apiKeySet: res.secret.found });
-  const out = {
-    schema: SCHEMA,
-    ok: true,
-    rsiHome: res.rsiHome,
-    config: masked,
-    sources: res.sources,
-    warnings: res.warnings,
-    missing: res.missing,
-    files: res.files,
-    m1aSource: res.m1aSource,
-    credential: { found: res.secret.found, mode: res.secret.mode, apiKeyEnv: res.secret.apiKeyEnv, apiKeySet: res.secret.mode === 'inline' },
-    secret: undefined,
-  };
-  delete out.secret;
+  // 载荷构建抽到共享只读投影（src/cli/readonly-config.mjs）；脱敏与读取语义由该投影统一保证。
+  const out = await buildConfigShowProjection({ env, rsiHome: flags.rsiHome, configPath: flags.config, cwd: process.cwd(), installRoot: deps.installRoot ?? null });
+  const masked = out.config;
   if (flags.json) {
     printJson(out);
     return 0;
   }
   const c = masked;
+  const res = {
+    secret: { found: Boolean(out.credential?.found), mode: out.credential?.mode ?? 'none', apiKeyEnv: out.credential?.apiKeyEnv ?? c.model?.apiKeyEnv ?? 'RSI_MODEL_KEY' },
+    files: out.files ?? [],
+    missing: out.missing ?? [],
+    warnings: out.warnings ?? [],
+  };
+
   process.stdout.write(`配置（生效值；密钥脱敏）\n`);
   process.stdout.write(`  model.provider: ${c.model.provider}\n  model.baseUrl: ${c.model.baseUrl || '（未设置）'}\n  model.model: ${c.model.model || '（未设置）'}\n`);
   process.stdout.write(`  model.contextWindow: ${c.model.contextWindow}  model.maxOutputTokens: ${c.model.maxOutputTokens}\n`);

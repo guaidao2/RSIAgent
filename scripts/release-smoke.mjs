@@ -82,8 +82,19 @@ const required = [
   'LICENSE',
   'README.md',
   'src/cli/rsi.mjs',
+  'src/cli/tui.mjs',
+  'src/cli/read-api.mjs',
+  'src/cli/readonly-status.mjs',
+  'src/cli/readonly-events.mjs',
+  'src/cli/readonly-config.mjs',
+  'src/cli/help.mjs',
   'src/kernel/integrity.mjs',
   'prompts/base.md',
+  'plugins/ui/tui/versions/1.0.0/main.mjs',
+  'plugins/ui/tui/versions/1.0.0/supervisor-client.mjs',
+  'plugins/ui/tui/versions/1.0.0/controller.mjs',
+  'plugins/ui/tui/versions/1.0.0/render.mjs',
+  'plugins/ui/tui/versions/1.0.0/width.mjs',
   'plugins/ui/tui/versions/1.0.0/manifest.json',
   'scripts/build-manifest.mjs',
   'scripts/build-plugin-manifests.mjs',
@@ -145,14 +156,16 @@ Object.assign(env, {
   RSI_MODEL: 'smoke-model',
   RSI_MODEL_BASE_URL: 'http://127.0.0.1:9/v1',
 });
-const cli = (args, { cwd = runCwd, allowFail = false } = {}) => {
-  const r = spawnSync(bin, args, { cwd, env, encoding: 'utf8', shell: isWin, timeout: 180000 });
+const cli = (args, { cwd = runCwd, allowFail = false, extraEnv = null } = {}) => {
+  const r = spawnSync(bin, args, { cwd, env: extraEnv ? { ...env, ...extraEnv } : env, encoding: 'utf8', shell: isWin, timeout: 180000 });
   if (r.error) fail(`rsi ${args.join(' ')} 无法启动：${r.error.message}`);
   if (!allowFail && r.status !== 0) fail(`rsi ${args.join(' ')} 退出 ${r.status}`, `${r.stdout}\n${r.stderr}`);
   return r;
 };
 
 const help = cli(['--help']);
+const helpAll = cli(['help', '--all']);
+if (!/\brun\b/.test(helpAll.stdout) || !/\bstatus\b/.test(helpAll.stdout)) fail('rsi help --all 没有列出完整命令索引', helpAll.stdout.slice(0, 400));
 const version = cli(['--version']);
 if (version.stdout.trim() !== pkg.version) fail(`rsi --version=${version.stdout.trim()}，package.json=${pkg.version}`);
 const setupHelp = cli(['setup', '--help']);
@@ -166,6 +179,28 @@ try {
 } catch (err) {
   fail(`rsi status --json 输出不是 JSON：${err.message}`, status.stdout);
 }
+
+// 4b) 公共只读信息 API 冒烟：从安装包导入（不依赖仓库工作树），与 CLI --json 同 schema，配置不泄露密钥。
+const readApi = await import(pathToFileURL(path.join(installedPkg, 'src', 'cli', 'read-api.mjs')).href);
+if (readApi.READ_API_VERSION !== '1') fail(`公共只读 API 版本不是 1：${readApi.READ_API_VERSION}`);
+const readApiEnv = { ...env, RSI_HOME: path.join(work, 'read-api-home') };
+const readStatusJson = await readApi.readStatus({ workspace: ws, env: readApiEnv, cwd: runCwd });
+const readEventsJson = readApi.readEvents({ workspace: ws, env: readApiEnv, cwd: runCwd });
+const readConfigJson = await readApi.readConfigShow({ env: readApiEnv, cwd: runCwd });
+const readSnapshotJson = await readApi.readSnapshot({ workspace: ws, env: readApiEnv, cwd: runCwd });
+if (readStatusJson?.schema !== 'rsi.status/1') fail('readStatus 返回 schema 不是 rsi.status/1', JSON.stringify(readStatusJson).slice(0, 400));
+if (readEventsJson?.schema !== 'rsi.events/1') fail('readEvents 返回 schema 不是 rsi.events/1', JSON.stringify(readEventsJson).slice(0, 400));
+if (readConfigJson?.schema !== 'rsi.config/1') fail('readConfigShow 返回 schema 不是 rsi.config/1', JSON.stringify(readConfigJson).slice(0, 400));
+if (readSnapshotJson?.schema !== 'rsi.tui-data/1' || readSnapshotJson?.status?.schema !== 'rsi.status/1') fail('readSnapshot 返回 schema 不符', JSON.stringify(readSnapshotJson).slice(0, 400));
+if (JSON.stringify(readConfigJson).includes('dummy-release-smoke-key')) fail('readConfigShow 配置投影泄露了 provider 密钥');
+if (fs.existsSync(path.join(ws, '.rsi'))) fail('公共只读 API 在空工作区创建了 .rsi');
+
+// 4c) 内置 TUI 快照冒烟：默认进程内直读公共 API；RSI_UI_DIRECT_READ=0 经启动器转发后回退 CLI，两种路径都能出帧。
+const tuiSnapArgs = ['tui', '--workspace', ws, '--snapshot', '--width', '120', '--height', '40', '--color', 'never'];
+const tuiSnap = cli(tuiSnapArgs);
+if (!tuiSnap.stdout.includes('RSIAgent')) fail('rsi tui --snapshot（直读 API）没有渲染出帧', `${tuiSnap.stdout.slice(0, 400)}\n${tuiSnap.stderr}`);
+const tuiSnapFallback = cli(tuiSnapArgs, { extraEnv: { RSI_UI_DIRECT_READ: '0' } });
+if (!tuiSnapFallback.stdout.includes('RSIAgent')) fail('RSI_UI_DIRECT_READ=0 时 rsi tui --snapshot（CLI 回退）没有渲染出帧', `${tuiSnapFallback.stdout.slice(0, 400)}\n${tuiSnapFallback.stderr}`);
 
 // 5) 启动闸门：未加 --allow-kernel-drift 的 rsi run 必须通过 kernel.integrity 并写入 ok:true
 const runWs = path.join(work, 'run-ws');
@@ -213,9 +248,18 @@ process.stdout.write(
         help: help.status,
         version: version.stdout.trim(),
         setupHelp: setupHelp.status,
+        helpAll: helpAll.status,
         doc: doc.status,
         statusJson: status.status,
         statusKeys: Object.keys(statusJson).slice(0, 8),
+        readApi: {
+          version: readApi.READ_API_VERSION,
+          status: readStatusJson.schema,
+          events: readEventsJson.schema,
+          config: readConfigJson.schema,
+          snapshot: readSnapshotJson.schema,
+        },
+        tuiSnapshot: { direct: tuiSnap.status, cliFallback: tuiSnapFallback.status },
       },
       runGate: { exitCode: run.status, kernelIntegrityOk: gate.data.ok, eventTypes: events.map((e) => e.type).slice(0, 8) },
       workDir: path.relative(root, work).split(path.sep).join('/'),

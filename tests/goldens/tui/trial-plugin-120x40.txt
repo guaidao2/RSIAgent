@@ -1,4 +1,4 @@
-RSIAgent v0.1.0 · ws · openai-compatible/gpt-4o · 已停止
+RSIAgent v0.1.1 · ws · openai-compatible/gpt-4o · 已停止
 已恢复 ses-0000abcd-00000001·上次 run idle/03:04:05Z·unknown 0·开放 intent 1·工具 0·预算有限·boot.digest(seq 5)
 目标 · 恢复目标：检查现有账本并补齐图片读取
 ⏹ 已停止（idle） · run run-0000abcd-00000001 · 轮次 1/40 · 动作 1/100 · 墙钟 0s/2h0m

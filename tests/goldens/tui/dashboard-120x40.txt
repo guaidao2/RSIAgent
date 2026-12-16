@@ -1,4 +1,4 @@
-RSIAgent v0.1.0 · ws · openai-compatible/gpt-4o · 已停止
+RSIAgent v0.1.1 · ws · openai-compatible/gpt-4o · 已停止
 [总面板]  动作   事件   会话   文明   工具   boot   Fork   插件   设置  [✕ 关闭]
 ╭─ 总面板 · 全览（点击标签/分区 · Esc/Tab 返回 · 点击空白关闭 · f 过滤） ──────────────────────────────────────────────╮
 │ 〔会话 / 运行〕                                                                                                      │

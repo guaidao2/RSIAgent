@@ -4,7 +4,7 @@
 
 RSIAgent 不把“智能”押在一次对话里。它把动作、原始输出、验证结果、经验、模式和工具版本写进一条只追加的账本；需要什么能力就现场写什么工具，工具经过验证后进入 `trial` / `stable`，再按使用与证据晋升到全局层。换个工作区、开个会话，它仍然记得自己验证过什么。
 
-> 当前版本 **0.1.0** · Node.js `>= 22.20.0` · MIT
+> 当前版本 **0.1.1** · Node.js `>= 22.20.0` · MIT
 >
 > 先给一句话：**普通 agent 每次重新开始；RSIAgent 把每次做成的改进留下来。**
 
@@ -127,10 +127,18 @@ curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/inst
 
 # 完整仓库地址 / 指定版本 / 用户级全局前缀
 curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/install.sh | bash -s -- \
-  --repo-url https://example.com/guaidao2/RSIAgent.git --version v0.1.0 --prefix "$HOME/.local"
+  --repo-url https://example.com/guaidao2/RSIAgent.git --version v0.1.1 --prefix "$HOME/.local"
 ```
 
-`bash scripts/install.sh --help` 可看全部选项；安装不会改 `~/.rsi` 或已有工作区。也可以直接从源码运行：
+`bash scripts/install.sh --help` 可看全部选项；安装不会改 `~/.rsi` 或已有工作区。
+
+如果已经 `git clone` 了仓库，可以直接用当前源码安装，不需要再克隆：
+
+```bash
+bash scripts/install.sh --local
+```
+
+`--local` 会打包 `scripts/` 上一级的这份源码并安装，仍可用 `--prefix` 指定位置。也可以直接从源码运行：
 
 ```bash
 npm ci
@@ -184,6 +192,7 @@ export RSI_MODEL_KEY="..."
 - [用户手册](doc/manual.md) — 安装、配置、命令、TUI、自写工具、模式、全局层、fork、插件、限制与排障
 - [设计哲学](doc/philosophy.md) — 为什么是账本、证据、fork、全局层，以及哪些事情刻意不做
 - [API 兼容承诺](doc/api-compatibility.md) — 稳定面、版本规则、旧账本/旧插件/旧配置的兼容方式
+- [公共只读信息 API](doc/read-api.md) — UI 插件进程内直读 status/events/脱敏 config 的稳定只读入口、版本协商与 CLI 回退
 - [文档索引](doc/README.md)
 
 ---

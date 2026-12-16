@@ -21,9 +21,9 @@
   },
   "description": "RSIAgent 默认内置 TUI：只读账本视图 + human 命令队列",
   "integrity": {
-    "manifestSha256": "sha256:ba43df66c34d4494a1cd27a8d1254a021ee434cd296176a2197657a30e969289",
-    "filesSha256": "sha256:591adcb423794efbe355d1364a20dc2998c261113faef789e3d2c1c3bdd5ceba",
-    "snapshotSha256": "sha256:981f3b4a4daf6baa611498a7272d786322c02eadb2d12746e6cc3df84ca5d140",
+    "manifestSha256": "sha256:1ab95841b99f478157858f55906777115cf8b5f85f76f9287ebe0748dfdb7573",
+    "filesSha256": "sha256:55a81d026311b8dbdf25d929059157828a93969cfe772f34d4d57c92e39d1d12",
+    "snapshotSha256": "sha256:21274d807de17435eb42356f96aeccdd84e47751b7d471c7207145a118199a51",
     "files": [
       {
         "path": "commands.mjs",
@@ -52,8 +52,8 @@
       },
       {
         "path": "main.mjs",
-        "sha256": "sha256:af803c0bca2ebfd593fb444afa001d8db78536b0a0f46a54489fc03c74da7bcd",
-        "bytes": 14156
+        "sha256": "sha256:6f0051ccdc8378774604adf737fbde8e17a04c6eda2d450dc608d4e5fe4b9dce",
+        "bytes": 14591
       },
       {
         "path": "mouse.mjs",
@@ -62,8 +62,8 @@
       },
       {
         "path": "render.mjs",
-        "sha256": "sha256:4409507f78306100b70abbbb4fbecd0de20d929407e68f0f11bdfc4c23457d3e",
-        "bytes": 47284
+        "sha256": "sha256:775f20c3f0eaa69fe9a644232e14ab5a030ca90198a35788f9b4750c7eeea7d0",
+        "bytes": 47879
       },
       {
         "path": "stdin.mjs",
@@ -72,8 +72,8 @@
       },
       {
         "path": "supervisor-client.mjs",
-        "sha256": "sha256:a4cd2db4098016270f7d0a7cd90a263755c1f3a08adaaaf70c9423d3247fec39",
-        "bytes": 7277
+        "sha256": "sha256:73588e8c312f3d5321d80604924737d1c5e28981245df6ead2ace46ecafad185",
+        "bytes": 9929
       },
       {
         "path": "theme.mjs",
@@ -87,8 +87,8 @@
       },
       {
         "path": "width.mjs",
-        "sha256": "sha256:9e595716f29373ce4ab0695482c81766f6452fc44d5019187a89d99504b9cffe",
-        "bytes": 3625
+        "sha256": "sha256:9364ef5a82b3d6e74017e2361a9b847f26da48e388e0dce92d708cd597240521",
+        "bytes": 6301
       }
     ]
   }

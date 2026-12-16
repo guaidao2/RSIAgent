@@ -9,7 +9,7 @@ import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseSgr, extractMouseEvents } from '
 import { stringWidth } from '../plugins/ui/tui/versions/1.0.0/width.mjs';
 
 const statusBase = (extra = {}) => ({
-  version: '0.1.0',
+  version: '0.1.1',
   workspace: process.cwd(),
   restore: { mode: 'restore', sessionId: 'ses-A', goal: 'A', sessions: [], lastRun: { status: 'idle' }, unknownActions: [], pendingActions: [], openIntents: [], hints: [], constraints: [], tools: [], modes: [], budget: null, error: null },
   sessions: [{ sessionId: 'ses-A', goal: 'A', closed: false, lastRunStatus: 'idle' }],

@@ -1,6 +1,6 @@
 # 用户手册
 
-本手册对应 RSIAgent 0.1.0。命令和默认值以当前实现为准；完整参数以 `rsi --help`、`rsi <子命令> --help`（或 `rsi help <子命令>`）为准，所有子命令和嵌套子命令都支持这些写法（例如 `rsi help fork create`、`rsi fork create -h`）；帮助只读，不加载配置、不需要密钥、不写账本。配置默认值可用 `rsi config show --json` 查看。
+本手册对应 RSIAgent 0.1.1。命令和默认值以当前实现为准；完整参数以 `rsi help --all`（完整命令索引）、`rsi <子命令> --help`（或 `rsi help <子命令>`）为准，所有子命令和嵌套子命令都支持这些写法（例如 `rsi help fork create`、`rsi fork create -h`）；帮助只读，不加载配置、不需要密钥、不写账本。配置默认值可用 `rsi config show --json` 查看。
 
 ## 目录
 
@@ -52,10 +52,18 @@ curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/inst
   --mirror https://ghproxy.net/https://github.com
 
 curl -fsSL https://raw.githubusercontent.com/guaidao2/RSIAgent/main/scripts/install.sh | bash -s -- \
-  --repo-url https://example.com/guaidao2/RSIAgent.git --version v0.1.0 --prefix "$HOME/.local"
+  --repo-url https://example.com/guaidao2/RSIAgent.git --version v0.1.1 --prefix "$HOME/.local"
 ```
 
 `--mirror` 是 Git 镜像前缀（脚本会拼接 `/guaidao2/RSIAgent.git`）；`--repo-url` 是完整仓库地址；`--prefix` 是 npm 全局安装前缀；`bash scripts/install.sh --help` 查看全部选项。默认 npm 全局前缀不可写时会回退到 `$HOME/.local`，需要把对应 bin 目录加入 PATH。安装过程不会改 `~/.rsi` 配置或已有工作区。
+
+已经克隆到本地时，在仓库根目录运行：
+
+```bash
+bash scripts/install.sh --local
+```
+
+脚本会直接打包当前检出的源码并安装，不再访问 GitHub，也不需要 `git`；`--version`、`--mirror`、`--repo-url` 在 `--local` 下会被忽略，`--prefix` 仍然有效。
 
 ### 2.2 npm 安装
 
@@ -367,6 +375,8 @@ TUI 是 Claude Code 风格的**单列会话流**：
 ### 7.4 Host、回退与诊断
 
 TUI 是 UI 插件，运行在独立进程里，与内核分离开：UI 崩溃或退出不会直接破坏账本。启动器按 active → previousStable → 同层其余 → builtin 的顺序尝试 UI 版本，用 fd3 的 ready/heartbeat 握手判断存活；启动超时、心跳超时、非零退出等会被记为 `plugin.failed`，并按 `ui.quarantineAfterFailures` 触发隔离与回退。回退时标题区会显示当前 UI 已回退。UI 失败也可能被写入 `.rsi/ui/incidents/`，由持锁内核在边界处理。
+
+UI 插件读取状态/事件/配置的公共入口是只读信息 API：启动器向每个 UI 插件（内置与外部同等）注入 `RSI_READ_API`（`src/cli/read-api.mjs`），插件在自己的进程内调用 `readStatus`/`readEvents`/`readConfigShow`/`readSnapshot`，不必再每轮 spawn `rsi status/events/config` 子进程。API 只返回只读投影与脱敏配置（apiKey 仅 `***`），不写账本、不取锁、不创建 `.rsi`。接口不可用或设置 `RSI_UI_DIRECT_READ=0` 时，插件回退到经 `RSI_CLI` 调用只读 CLI 命令；旧插件无需修改即可继续工作。完整契约见 [read-api.md](./read-api.md)。
 
 - 启动器状态：`rsi status --json` 的 `uiHost` 字段。
 - TUI 与 host 诊断：`.rsi/ui/diagnostics/`。
@@ -683,7 +693,7 @@ rsi plugin pending --json
 
 ### 12.3 其他插件类型
 
-当前公开的插件类型只有 `ui`（以及走工具版本库的 tool）。外围 pack 插件等属于后续计划，0.1.0 未实现。
+当前公开的插件类型只有 `ui`（以及走工具版本库的 tool）。外围 pack 插件等属于后续计划，0.1.1 未实现。
 
 ## 13. read_image
 

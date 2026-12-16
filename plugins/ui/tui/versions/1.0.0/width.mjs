@@ -58,6 +58,78 @@ export function stringWidth(str) {
   return w;
 }
 
+// ANSI 转义序列：CSI（SGR 颜色等）、OSC、以及两字节 ESC 序列（用于剥离/保留内部着色）。
+const ANSI_ESC_RE = /\u001b(?:\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\[[0-9;?]*[ -\/]*[@-~]|[@-Z\\-_])/g;
+const ANSI_CSI_SPLIT_RE = /(\u001b\[[0-9;?]*[ -\/]*[@-~])/g;
+
+/** 去掉 ANSI 转义序列（不改变其余字符）；用于宽度计算与「是否残留控制序列」校验。 */
+export function stripAnsi(str) {
+  return String(str ?? '').replace(ANSI_ESC_RE, '');
+}
+
+/** 是否含 CSI 控制序列。 */
+export function hasAnsi(str) {
+  return /\u001b\[[0-9;?]*[ -\/]*[@-~]/.test(String(str ?? ''));
+}
+
+/** 含 ANSI 着色行的可见宽度（转义序列占 0 列）。 */
+export function ansiStringWidth(str) {
+  return stringWidth(stripAnsi(str));
+}
+
+/**
+ * 截断到可见宽度 ≤ maxWidth 并保留 SGR 颜色（截断处补 reset，再补省略号）。
+ * 只用于已受信任的内部着色行；普通/外部内容走 truncateToWidth（会剥掉 ESC，防止终端注入）。
+ */
+export function truncateAnsiToWidth(str, maxWidth, ellipsis = '…') {
+  const raw = String(str ?? '');
+  if (maxWidth <= 0) return '';
+  const parts = raw.split(ANSI_CSI_SPLIT_RE);
+  const isEsc = (p) => p.length > 1 && p.charCodeAt(0) === 0x1b && p.charCodeAt(1) === 0x5b; // ESC [
+  const sgrOnly = (p) => (p.endsWith('m') ? p : '');
+  let total = 0;
+  for (const p of parts) total += isEsc(p) ? 0 : stringWidth(sanitizeText(p));
+  if (total <= maxWidth) return parts.map((p) => (isEsc(p) ? sgrOnly(p) : sanitizeText(p))).join('');
+  const ellW = stringWidth(ellipsis);
+  const budget = Math.max(0, maxWidth - ellW);
+  let out = '';
+  let w = 0;
+  let sgrOpen = false;
+  let cut = false;
+  for (const p of parts) {
+    if (isEsc(p)) {
+      if (!p.endsWith('m')) continue;
+      out += p;
+      sgrOpen = p !== '\u001b[0m' && p !== '\u001b[m';
+      continue;
+    }
+    for (const ch of sanitizeText(p)) {
+      const cw = charWidth(ch.codePointAt(0));
+      if (w + cw > budget) {
+        cut = true;
+        break;
+      }
+      out += ch;
+      w += cw;
+    }
+    if (cut) break;
+  }
+  if (sgrOpen) out += '\u001b[0m';
+  return `${out}${ellipsis}`;
+}
+
+/** 含 ANSI 行的左/右/居中补齐（超长先按可见宽度截断；补齐不算错位）。 */
+export function padAnsiToWidth(str, width, align = 'left') {
+  const s = truncateAnsiToWidth(str, width);
+  const pad = Math.max(0, width - ansiStringWidth(s));
+  if (align === 'right') return `${' '.repeat(pad)}${s}`;
+  if (align === 'center') {
+    const left = Math.floor(pad / 2);
+    return `${' '.repeat(left)}${s}${' '.repeat(pad - left)}`;
+  }
+  return `${s}${' '.repeat(pad)}`;
+}
+
 /** 清理控制字符（保留普通文本），tab 展开为 4 个空格，换行替换为 ⏎ 由调用方决定。 */
 export function sanitizeText(str) {
   return String(str ?? '')

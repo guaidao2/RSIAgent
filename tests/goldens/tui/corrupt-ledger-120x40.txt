@@ -1,4 +1,4 @@
-RSIAgent v0.1.0 · ws · openai-compatible/（未设置） · 空闲
+RSIAgent v0.1.1 · ws · openai-compatible/（未设置） · 空闲
 恢复错误：账本损坏（<workspace>/.rsi/ledger/events-000001.jsonl）：第 2 行校验失败：hash 与内容不匹配（内容被改动或哈希…
 下一步：按 r 重试 / 用 /sessions 选择会话 / 确认后 /new 新建（不写账本）
 
